@@ -135,7 +135,8 @@ static func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float,
 		mesh.top_radius=radius if top<0 else top
 		mesh.bottom_radius=radius
 		mesh.height=height
-		mesh.radial_segments=20
+		# Wide drums show their facets, so only they get a finer rim.
+		mesh.radial_segments=40 if maxf(mesh.top_radius,radius)>=.45 else 20
 		cylinder_meshes[key]=mesh
 	node.mesh=cylinder_meshes[key]
 	node.material_override = material(color)
@@ -221,8 +222,8 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 		const RX := 0.505
 		const RY := 0.535
 		const RZ := 0.440
-		const SEG := 40
-		const DOME_RINGS := 14
+		const SEG := 96
+		const DOME_RINGS := 20
 		const LIP_STEPS := 4
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -244,6 +245,12 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 			var flare_amp := 0.0
 			var flip_y := 0.0
 			var back_t := smoothstep(1.15, 2.05, aabs)
+			# Combed locks: how many, how deep, and how strongly they wave.
+			var locks := 18
+			var groove := 0.022
+			var wave := 0.35
+			var ripple := 0.0
+			var tips := 0.020
 			match style:
 				"classic", "bun":
 					rim_alpha = lerpf(0.54, 0.27, smoothstep(0.35, 1.15, aabs))
@@ -251,6 +258,11 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 					if style == "classic":
 						rim_alpha -= 0.065 * sin(ang - 0.45) * exp(-ang * ang * 2.2)
 					t_base = 0.112
+					if style == "bun":
+						# Combed up toward the bun.
+						locks = 24
+						wave = 0.0
+						tips = 0.0
 				"bob":
 					# Continuous wrap-around molded bob framing cheeks and full back.
 					rim_alpha = lerpf(0.45, -0.48, smoothstep(0.48, 1.12, aabs))
@@ -259,6 +271,11 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 					t_base = 0.165
 					flare_amp = 0.115 * smoothstep(0.65, 1.35, aabs)
 					flip_y = -0.025 * smoothstep(0.75, 1.45, aabs)
+					locks = 15
+					groove = 0.105
+					wave = 1.25
+					ripple = 0.050
+					tips = 0.095
 				"long":
 					# Smooth shoulder-length molded shell; gently tapered at temples for earmuffs.
 					rim_alpha = lerpf(0.46, -0.60, smoothstep(0.50, 1.18, aabs))
@@ -266,6 +283,11 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 					rim_alpha -= 0.045 * sin(ang - 0.4) * exp(-ang * ang * 2.4)
 					t_base = 0.158
 					flare_amp = 0.095 * smoothstep(0.80, 1.65, aabs)
+					locks = 18
+					groove = 0.080
+					wave = 0.9
+					ripple = 0.030
+					tips = 0.070
 				"under_beanie":
 					# Fits snugly under a beanie crown (t_base=0.125 < beanie 0.215) and flows
 					# cleanly out around the cheeks and back below the beanie cuff!
@@ -273,16 +295,32 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 					rim_alpha = lerpf(rim_alpha, -0.58, smoothstep(1.50, 2.25, aabs))
 					t_base = 0.122
 					flare_amp = 0.13 * smoothstep(0.72, 1.35, aabs)
+					locks = 16
+					groove = 0.080
+					wave = 1.2
+					ripple = 0.034
+					tips = 0.075
 				"curly":
 					rim_alpha = lerpf(0.49, 0.30, smoothstep(0.35, 1.15, aabs))
 					rim_alpha = lerpf(rim_alpha, -0.44, back_t)
-					t_base = 0.195
+					t_base = 0.165
+					groove = 0.0
+					tips = 0.0
 				"wavy":
 					rim_alpha = lerpf(0.50, 0.24, smoothstep(0.35, 1.15, aabs))
 					rim_alpha = lerpf(rim_alpha, -0.43, back_t)
 					rim_alpha -= 0.08 * sin(ang - 0.35) * exp(-ang * ang * 2.0)
 					t_base = 0.145
+					locks = 14
+					groove = 0.042
+					wave = 0.9
+					tips = 0.045
 
+			var turn := phi * locks * 0.5
+			# Shorter over the brow, so the fringe stays tidy above the eyes.
+			var fringe := smoothstep(0.35, 1.0, aabs)
+			rim_alpha -= tips * lerpf(0.45, 1.0, fringe) * (_lock(turn, 1.0, wave) - 0.55)
+			var rim_scale := 1.0
 			for r in DOME_RINGS + 1:
 				var u := float(r) / float(DOME_RINGS)
 				var alpha := lerpf(PI * 0.5, rim_alpha, u)
@@ -293,13 +331,24 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 					# Flare only below the upper crown so beanie/earmuffs fit cleanly above.
 					var low_u := smoothstep(0.45, 1.0, u)
 					t += flare_amp * low_u * low_u
-				elif style == "curly":
-					var wave := sin(u * PI)
-					t += (0.022 * sin(phi * 7.0 + u * 2.4) + 0.016 * cos(phi * 5.0 - u * 4.5)) * wave
+				if style == "curly":
+					# Rounded curls in staggered rows, fading out where they meet at the crown.
+					var row := u * 6.0
+					var stagger := PI * 0.5 * float(int(row) % 2)
+					var curl := pow(absf(sin(phi * 6.0 + stagger)), 0.7) * pow(sin(fposmod(row, 1.0) * PI), 0.6)
+					t += 0.090 * curl * smoothstep(0.10, 0.34, u)
 				elif style == "wavy":
 					var crest := exp(-pow(ang - 0.32, 2.0) * 3.8) * exp(-pow(u - 0.68, 2.0) * 7.5)
 					t += 0.105 * crest
+				if groove > 0.0:
+					var body := smoothstep(0.06, 0.42, u)
+					var fold := _lock(turn, u, wave)
+					var fine := absf(sin((turn + wave * sin(u * 5.2)) * 3.0 + 0.7))
+					t += groove * body * ((fold - 0.65) + 0.14 * (fine - 0.6))
+					# Neighbouring locks swell at different heights, like loose curls.
+					t += ripple * smoothstep(0.35, 0.75, u) * sin(u * 11.0 + floorf((turn + wave * sin(u * 5.2)) / PI) * 2.1) * fold
 				var scale_r := 1.0 + t
+				rim_scale = scale_r
 				var px := RX * scale_r * ca * sx
 				var py := RY * scale_r * sa + flip_y * smoothstep(0.65, 1.0, u)
 				var pz := RZ * scale_r * ca * sz
@@ -308,7 +357,7 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 				ring_pts[r].append(Vector3(px, py, pz))
 
 			# Smooth rounded plastic lip rolling inward inside the head ellipsoid.
-			var outer_scale := 1.0 + t_base * 0.93 + flare_amp
+			var outer_scale := rim_scale
 			var inner_scale := 0.93
 			var mid_scale := (outer_scale + inner_scale) * 0.5
 			var half_thick := (outer_scale - inner_scale) * 0.5
@@ -330,11 +379,15 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 
 		# For June's bun style, integrate a smooth molded bun lobe right into the hair mesh!
 		if style == "bun":
-			_append_ellipsoid(st, Vector3(0.0, 0.60, 0.14), Vector3(0.24, 0.21, 0.24), 24, 14)
+			_append_ellipsoid(st, Vector3(0.0, 0.655, 0.12), Vector3(0.235, 0.205, 0.235), 48, 18, 7)
 
 		st.index()
 		st.generate_normals()
-		molded_meshes[key] = st.commit()
+		# Fine locks are only needed up close.
+		var importer := ImporterMesh.new()
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		importer.generate_lods(60, 25, [])
+		molded_meshes[key] = importer.get_mesh()
 
 	var node := MeshInstance3D.new()
 	node.mesh = molded_meshes[key]
@@ -343,6 +396,10 @@ static func molded_hair(parent: Node3D, pos: Vector3, color: Color, style: Strin
 	parent.add_child(node)
 	node.position = pos
 	return node
+
+# A lock's rounded back (1) and the crease beside it (0), waving along its length.
+static func _lock(turn: float, u: float, wave: float) -> float:
+	return pow(absf(sin(turn + wave * sin(u * 5.2))), 0.65)
 
 # Single-piece injection-molded cap or beanie dome strictly outside base hair
 # (t_base = 0.205..0.215 vs base hair 0.112) so zero hair ever pokes through!
@@ -359,52 +416,7 @@ static func molded_hat(parent: Node3D, pos: Vector3, color: Color, style: String
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 		if style == "cap_visor":
-			# Curved molded cap visor hugging the front forehead rim cleanly.
-			var v_rings := 8
-			var v_segs := 20
-			var grid: Array = []
-			for r in v_rings:
-				grid.append([])
-			var arc_half := 1.02
-			for i in v_segs + 1:
-				var frac := float(i) / float(v_segs)
-				var ang := lerpf(-arc_half, arc_half, frac)
-				var sx := sin(ang)
-				var sz := -cos(ang)
-				var arch := cos(ang * 1.15)
-				var inner_r := 1.14
-				var outer_r := 1.14 + 0.64 * maxf(0.05, pow(arch, 1.3))
-				var base_y := 0.22 + 0.03 * (1.0 - arch)
-				var tip_y := base_y - 0.055 * arch
-				var thick := 0.038 * (0.75 + 0.25 * arch)
-				# Cross-section loop around visor chord (8 profile pts).
-				var prof: Array[Vector2] = [
-					Vector2(inner_r, base_y + thick),
-					Vector2(lerpf(inner_r, outer_r, 0.55), lerpf(base_y, tip_y, 0.55) + thick * 0.95),
-					Vector2(outer_r - 0.04, tip_y + thick * 0.72),
-					Vector2(outer_r, tip_y),
-					Vector2(outer_r - 0.04, tip_y - thick * 0.72),
-					Vector2(lerpf(inner_r, outer_r, 0.55), lerpf(base_y, tip_y, 0.55) - thick * 0.85),
-					Vector2(inner_r, base_y - thick),
-					Vector2(inner_r - 0.05, base_y),
-				]
-				for r in v_rings:
-					var p2: Vector2 = prof[r]
-					grid[r].append(Vector3(RX * p2.x * sx, p2.y, RZ * p2.x * sz))
-			for r in v_rings:
-				var r_next := (r + 1) % v_rings
-				var row0: Array = grid[r]
-				var row1: Array = grid[r_next]
-				for i in v_segs:
-					var a: Vector3 = row0[i]
-					var b: Vector3 = row0[i + 1]
-					var c: Vector3 = row1[i]
-					var d: Vector3 = row1[i + 1]
-					st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
-					st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
-			st.index()
-			st.generate_normals()
-			molded_meshes[key] = st.commit()
+			molded_meshes[key] = _cap_visor_mesh()
 		else:
 			var ring_pts: Array = []
 			var total_rings := DOME_RINGS + LIP_STEPS + 2
@@ -418,7 +430,7 @@ static func molded_hat(parent: Node3D, pos: Vector3, color: Color, style: String
 				var aabs := absf(ang)
 				var sx := sin(phi)
 				var sz := -cos(phi)
-				var rim_alpha := lerpf(0.36, 0.14, smoothstep(0.4, 2.4, aabs)) if not is_beanie and not is_beanie_cuff else lerpf(0.33, -0.05, smoothstep(0.45, 2.4, aabs))
+				var rim_alpha := cap_rim(ang) if not is_beanie and not is_beanie_cuff else lerpf(0.33, -0.05, smoothstep(0.45, 2.4, aabs))
 				var top_alpha := PI * 0.5 if not is_beanie_cuff else rim_alpha + 0.30
 				var t_base := 0.21 if style == "cap" else (0.22 if is_beanie else 0.275)
 				for r in DOME_RINGS + 1:
@@ -466,6 +478,119 @@ static func molded_hat(parent: Node3D, pos: Vector3, color: Color, style: String
 	node.position = pos
 	return node
 
+# One cap: a domed crown whose brim grows out of it in a smooth fold. Goggles,
+# badges and stripes use cap_point, so they always lie on the crown.
+static func cap_rim(ang: float) -> float:
+	return lerpf(0.50, 0.13, smoothstep(0.60, 2.2, absf(ang)))
+
+static func cap_point(ang: float, alpha: float, lift: float = 0.0) -> Vector3:
+	var rim := cap_rim(ang)
+	var u := clampf((PI * 0.5 - alpha) / (PI * 0.5 - rim), 0.0, 1.0)
+	var s := 1.21 + 0.045 * pow(1.0 - u, 1.4) + lift
+	return Vector3(0.505 * s * cos(alpha) * sin(ang), 0.535 * s * sin(alpha) + 0.025, -0.440 * s * cos(alpha) * cos(ang))
+
+static func _cap_visor_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 36
+	var half := 1.16
+	var grid: Array = []
+	for i in segs + 1:
+		var ang := lerpf(-half, half, float(i) / segs)
+		var plan := pow(maxf(0.0, cos(ang / half * PI * 0.5)), 0.55)
+		# Mostly forward, so the brim projects instead of flaring round the ears.
+		var out := Vector3(sin(ang) * 0.42, 0, -1.0)
+		var rim := cap_point(ang, cap_rim(ang))
+		# Leave the crown tangentially above its rim, then sweep forward.
+		var root := cap_point(ang, cap_rim(ang) + 0.20 * plan, -0.004)
+		var tip := rim + out * 0.225 * plan + Vector3.DOWN * (0.022 * plan)
+		var bend := rim + out * 0.030 * plan + Vector3.UP * 0.022 * plan
+		var column: Array = []
+		for k in 8:
+			var t := float(k) / 7.0
+			column.append(root.lerp(bend, t).lerp(bend.lerp(tip, t), t))
+		# Rounded lip, then the underside back to the rim.
+		var thick := 0.042 * plan
+		column.append(tip + out * 0.014 * plan + Vector3.DOWN * thick * 0.30)
+		column.append(tip + out * 0.012 * plan + Vector3.DOWN * thick * 0.72)
+		column.append(tip + Vector3.DOWN * thick)
+		column.append(rim.lerp(tip, 0.5) + Vector3.DOWN * thick * 0.85)
+		column.append(rim - out * 0.05 + Vector3.DOWN * thick * 0.4)
+		grid.append(column)
+	for i in segs:
+		for k in grid[i].size() - 1:
+			var a: Vector3 = grid[i][k]
+			var b: Vector3 = grid[i + 1][k]
+			var c: Vector3 = grid[i][k + 1]
+			var d: Vector3 = grid[i + 1][k + 1]
+			for point in [a, b, c, b, d, c]: st.add_vertex(point)
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+# A flat or gently domed shape lying on the crown, outlined in its own angles.
+static func cap_print(head: Node3D, key: String, middle: float, reach: Vector2, lift: float, puff: float, color: Color, power: float = 2.0) -> MeshInstance3D:
+	if not molded_meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rings := 12
+		var segs := 80
+		var grid: Array = []
+		for r in rings + 1:
+			var row: Array = []
+			var k := float(r) / rings
+			for i in segs:
+				var a := i * TAU / segs
+				var corner := Vector2(signf(cos(a)) * pow(absf(cos(a)), 2.0 / power), signf(sin(a)) * pow(absf(sin(a)), 2.0 / power)) * k
+				# Round over quickly at the edge and tuck it just under the crown.
+				var rise := sqrt(maxf(0.0, 1.0 - pow(k, 5.0))) if puff > 0.0 else 1.0
+				row.append(cap_point(corner.x * reach.x, middle + corner.y * reach.y, lift + puff * rise))
+			grid.append(row)
+		for r in rings:
+			for i in segs:
+				var j := (i + 1) % segs
+				var a: Vector3 = grid[r][i]
+				var b: Vector3 = grid[r][j]
+				var c: Vector3 = grid[r + 1][i]
+				var d: Vector3 = grid[r + 1][j]
+				if r > 0: for point in [a, c, b]: st.add_vertex(point)
+				for point in [b, c, d]: st.add_vertex(point)
+		st.index()
+		st.generate_normals()
+		molded_meshes[key] = st.commit()
+	var node := MeshInstance3D.new()
+	node.mesh = molded_meshes[key]
+	node.material_override = material(color)
+	head.add_child(node)
+	return node
+
+# An elastic strap running round the crown.
+static func cap_strap(head: Node3D, middle: float, half: float, color: Color) -> MeshInstance3D:
+	var key := "cap_strap_%s_%s" % [middle, half]
+	if not molded_meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows: Array = []
+		for r in 7:
+			var row: Array = []
+			var v := lerpf(1.0, -1.0, r / 6.0)
+			for i in 48:
+				var ang := wrapf(i * TAU / 48, -PI, PI)
+				row.append(cap_point(ang, middle - 0.34 * smoothstep(0.6, 2.4, absf(ang)) + v * half, lerpf(-0.01, 0.026, sqrt(1.0 - v * v))))
+			rows.append(row)
+		for r in 6:
+			for i in 48:
+				var j := (i + 1) % 48
+				for point in [rows[r][i], rows[r + 1][i], rows[r][j], rows[r][j], rows[r + 1][i], rows[r + 1][j]]: st.add_vertex(point)
+		st.index()
+		st.generate_normals()
+		molded_meshes[key] = st.commit()
+	var node := MeshInstance3D.new()
+	node.mesh = molded_meshes[key]
+	node.material_override = material(color)
+	head.add_child(node)
+	return node
+
 static func _emit_lathed_grid(st: SurfaceTool, ring_pts: Array, segs: int) -> void:
 	var rings := ring_pts.size()
 	for r in rings - 1:
@@ -482,7 +607,7 @@ static func _emit_lathed_grid(st: SurfaceTool, ring_pts: Array, segs: int) -> vo
 			if r < rings - 2:
 				st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
 
-static func _append_ellipsoid(st: SurfaceTool, center: Vector3, radii: Vector3, segs: int, rings: int) -> void:
+static func _append_ellipsoid(st: SurfaceTool, center: Vector3, radii: Vector3, segs: int, rings: int, coils: int = 0) -> void:
 	var grid: Array = []
 	for r in rings + 1:
 		var row: Array = []
@@ -491,9 +616,51 @@ static func _append_ellipsoid(st: SurfaceTool, center: Vector3, radii: Vector3, 
 		var sa := sin(alpha)
 		for i in segs:
 			var phi := float(i) * TAU / float(segs)
-			row.append(center + Vector3(radii.x * ca * sin(phi), radii.y * sa, -radii.z * ca * cos(phi)))
+			# Optional twist of grooves, for hair wound into a bun.
+			var wound := 1.0 if coils == 0 else 1.0 + 0.085 * (_lock(phi * coils * 0.5 + alpha * 1.6, 0.0, 0.0) - 0.7) * ca
+			row.append(center + Vector3(radii.x * ca * sin(phi), radii.y * sa, -radii.z * ca * cos(phi)) * wound)
 		grid.append(row)
 	_emit_lathed_grid(st, grid, segs)
+
+# Five petals melted into one soft blossom, about one unit across. Its colour
+# comes from the material or from the instance that draws it.
+static func blossom_mesh() -> Mesh:
+	if not molded_meshes.has("blossom"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rings := 5
+		var segs := 40
+		var top: Array = []
+		var under: Array = []
+		for r in rings + 1:
+			var k := float(r) / rings
+			var upper: Array = []
+			var lower: Array = []
+			for i in segs:
+				var a := i * TAU / segs
+				var petal := absf(cos(a * 2.5))
+				var reach := 0.5 * (0.60 + 0.40 * pow(petal, 0.75))
+				var across := k * reach
+				# Petals puff up and cup slightly; the folds between them stay low.
+				var puff := sqrt(maxf(0.0, 1.0 - pow(k, 3.0))) * lerpf(0.10, 0.15 + 0.05 * petal, smoothstep(0.1, 0.6, k))
+				var cup := 0.10 * k * k
+				upper.append(Vector3(cos(a) * across, cup + puff, sin(a) * across))
+				lower.append(Vector3(cos(a) * across, cup - puff * 0.55, sin(a) * across))
+			top.append(upper)
+			under.append(lower)
+		for r in rings:
+			for i in segs:
+				var j := (i + 1) % segs
+				for face in [[top, false], [under, true]]:
+					var g: Array = face[0]
+					var quad := [g[r][i], g[r][j], g[r + 1][i], g[r + 1][j]]
+					var order := [0, 1, 2, 1, 3, 2] if face[1] else [0, 2, 1, 1, 2, 3]
+					for n in ([order.slice(3)] if r == 0 else [order.slice(0, 3), order.slice(3)]):
+						for corner in n: st.add_vertex(quad[corner])
+		st.index()
+		st.generate_normals()
+		molded_meshes["blossom"] = st.commit()
+	return molded_meshes["blossom"]
 
 static func label(parent: Node3D, pos: Vector3, words: String, size: int = 40) -> Label3D:
 	var l := Label3D.new()
@@ -506,6 +673,168 @@ static func label(parent: Node3D, pos: Vector3, words: String, size: int = 40) -
 	l.modulate = Color("fff3d4")
 	l.outline_modulate = Color("253e47")
 	return l
+
+# Turned toy parts: bowls, lids and rims. The outline runs up the outside and
+# back down the inside, so both faces of a hollow part look right.
+static func lathe(parent: Node3D, pos: Vector3, outline: Array, color: Color) -> MeshInstance3D:
+	var key := "lathe_" + str(outline)
+	if not molded_meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segs := 56
+		# Corners stay firm but not knife sharp: each one is cut by a small bevel.
+		var line: Array[Vector2] = [outline[0]]
+		for n in range(1, outline.size() - 1):
+			var corner: Vector2 = outline[n]
+			for next: Vector2 in [outline[n - 1], outline[n + 1]]:
+				line.append(corner.move_toward(next, minf(0.012, corner.distance_to(next) * 0.3)))
+		line.append(outline[outline.size() - 1])
+		for r in line.size() - 1:
+			for i in segs:
+				var points: Array = []
+				for step in [Vector2i(r, i), Vector2i(r, i + 1), Vector2i(r + 1, i), Vector2i(r + 1, i + 1)]:
+					var a: float = (step.y % segs) * TAU / segs
+					points.append(Vector3(cos(a) * line[step.x].x, line[step.x].y, sin(a) * line[step.x].x))
+				if line[r].x > 0.0001: for k in [0, 1, 2]: st.add_vertex(points[k])
+				if line[r + 1].x > 0.0001: for k in [1, 3, 2]: st.add_vertex(points[k])
+		st.index()
+		st.generate_normals()
+		molded_meshes[key] = st.commit()
+	var node := MeshInstance3D.new()
+	node.mesh = molded_meshes[key]
+	node.material_override = material(color)
+	parent.add_child(node)
+	node.position = pos
+	return node
+
+# One unit-sized body whose distance from its middle comes from `reach`.
+static func _sculpt(key: String, segs: int, rings: int, reach: Callable) -> Mesh:
+	if not molded_meshes.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var grid: Array = []
+		for r in rings + 1:
+			var row: Array = []
+			var up := PI * r / rings
+			for i in segs:
+				var a := i * TAU / segs
+				var way := Vector3(sin(up) * cos(a), cos(up), sin(up) * sin(a))
+				row.append(way * float(reach.call(way)))
+			grid.append(row)
+		for r in rings:
+			for i in segs:
+				var j := (i + 1) % segs
+				if r > 0: for point in [grid[r][i], grid[r + 1][i], grid[r][j]]: st.add_vertex(point)
+				if r < rings - 1: for point in [grid[r][j], grid[r + 1][i], grid[r + 1][j]]: st.add_vertex(point)
+		st.index()
+		st.generate_normals()
+		var importer := ImporterMesh.new()
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		importer.generate_lods(60, 25, [])
+		molded_meshes[key] = importer.get_mesh()
+	return molded_meshes[key]
+
+# A clipped garden bush: an upside-down U with leafy pads set into its surface.
+# The pads are separate shells, so their edges stay crisp instead of melting.
+static func bush(parent: Node3D, pos: Vector3, size: Vector3, color: Color, variant: int = 0) -> MeshInstance3D:
+	var key := "bush_%d" % variant
+	if not molded_meshes.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 41 + variant * 17
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rows: Array = []
+		for r in 13:
+			var row: Array = []
+			for i in 28: row.append(_bush_dome(i * TAU / 28, r / 12.0))
+			rows.append(row)
+		_shell(st, rows, 0)
+		var smooth := 1
+		# Scattered along a loose spiral, so they never line up in rows.
+		var pads := 27
+		for i in pads:
+			var a := i * 2.39996 + rng.randf_range(-0.30, 0.30)
+			var t := clampf(1.02 - 0.97 * pow(1.0 - float(i) / (pads - 1), 0.72) + rng.randf_range(-0.035, 0.035), 0.05, 1.0)
+			var at := _bush_dome(a, t)
+			var out := (_bush_dome(a, minf(1.0, t + 0.01)) - _bush_dome(a, t - 0.01)).cross(Vector3(-sin(a), 0, cos(a))).normalized() if t < 0.99 else Vector3.UP
+			if out.dot(at + Vector3.UP * 0.2) < 0: out = -out
+			var side := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+			var up := side.cross(out)
+			var wide := rng.randf_range(0.135, 0.215)
+			var tall := wide * rng.randf_range(0.80, 1.0)
+			var puff := wide * 0.50
+			var pad: Array = []
+			for r in 5:
+				var bend := (1.0 - r / 4.0) * PI * 0.56
+				var row: Array = []
+				for k in 14:
+					var b := k * TAU / 14
+					row.append(at - out * 0.040 + (side * cos(b) * wide + up * sin(b) * tall) * sin(bend) + out * cos(bend) * puff)
+				pad.append(row)
+			_shell(st, pad, smooth)
+			smooth += 1
+		st.generate_normals()
+		st.index()
+		var importer := ImporterMesh.new()
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		importer.generate_lods(60, 25, [])
+		molded_meshes[key] = importer.get_mesh()
+	var node := MeshInstance3D.new()
+	node.mesh = molded_meshes[key]
+	node.material_override = material(color)
+	node.set_meta("toy_bush", true)
+	parent.add_child(node)
+	node.position = pos
+	node.scale = size
+	node.rotation.y = variant * 2.1 + pos.x * 1.7 + pos.z
+	return node
+
+# Straight-sided at the foot and round on top; t runs from the ground to the crown.
+static func _bush_dome(a: float, t: float) -> Vector3:
+	var bend := t * PI * 0.5
+	var reach := 0.435 * pow(cos(bend), 0.62) if t < 0.999 else 0.0
+	return Vector3(cos(a) * reach, -0.47 + 0.90 * pow(sin(bend), 0.86), sin(a) * reach)
+
+# Joins rings that run upward and outward-facing, as one smooth piece.
+static func _shell(st: SurfaceTool, rows: Array, smooth: int) -> void:
+	st.set_smooth_group(smooth)
+	for r in rows.size() - 1:
+		var count: int = rows[r].size()
+		for i in count:
+			var j := (i + 1) % count
+			for point in [rows[r][i], rows[r][j], rows[r + 1][i]]: st.add_vertex(point)
+			if r < rows.size() - 2: for point in [rows[r][j], rows[r + 1][j], rows[r + 1][i]]: st.add_vertex(point)
+
+# Field stones: broad worn faces with chipped edges and a little grain.
+static func rock(parent: Node3D, pos: Vector3, size: Vector3, color: Color, variant: int = 0) -> MeshInstance3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 907 + variant * 31
+	var faces: Array[Vector4] = []
+	for i in 15:
+		# Spread evenly round the stone, then knocked out of order.
+		var y := 1.0 - 2.0 * (i + 0.5) / 15.0
+		var a := i * 2.39996 + rng.randf_range(-0.45, 0.45)
+		var n := Vector3(sqrt(1.0 - y * y) * cos(a), y + rng.randf_range(-0.2, 0.2), sqrt(1.0 - y * y) * sin(a)).normalized()
+		faces.append(Vector4(n.x, n.y, n.z, rng.randf_range(0.36, 0.47)))
+	var grain := FastNoiseLite.new()
+	grain.seed = variant
+	grain.frequency = 2.6
+	var mesh := _sculpt("rock_%d" % variant, 40, 24, func(way: Vector3) -> float:
+		var best := 0.52
+		for face in faces:
+			var facing := way.dot(Vector3(face.x, face.y, face.z))
+			if facing <= 0.05: continue
+			var reach := face.w / facing
+			var h := maxf(0.035 - absf(best - reach), 0.0) / 0.035
+			best = minf(best, reach) - h * h * 0.035 * 0.25
+		return best + grain.get_noise_3dv(way) * 0.030)
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material(color)
+	parent.add_child(node)
+	node.position = pos
+	node.scale = size
+	return node
 
 static func toy_group(parent: Node3D, at: Vector3, arrival: String, title: String) -> Node3D:
 	var toy:=Node3D.new()
@@ -580,10 +909,8 @@ static func person(parent: Node3D, pos: Vector3, shirt: Color, skin_tone: Color=
 		molded_limb(p,Vector3(x,0.42,0),0.145,0.16,0.68,Color("465967"),0.11,0.045,1.02,0.96)
 		molded_limb(p,Vector3(x,0.11,-0.10),0.175,0.275,0.22,Color("775d4a"),0.105,0.032,0.90,1.04)
 	molded_limb(p,Vector3(0,1.03,0),0.45,0.30,1.00,shirt,0.145,0.10,0.94,1.04)
-	molded_limb(p,Vector3(0,1.06,-0.302),0.024,0.018,0.60,shirt.darkened(0.16),0.016,0.016)
-	for y in [0.85,1.08,1.31]: ball(p,Vector3(0,y,-0.318),Vector3.ONE*0.075,Color("e8d4ac"))
 	ball(p,Vector3(0,1.94,0),Vector3(1.01,1.07,0.88),skin).name="Head"
-	var hair_mesh := molded_hair(p,Vector3(0,1.94,0),hair,"bun" if shirt==Color("b88ca1") else "classic")
+	var hair_mesh := molded_hair(p,Vector3(0,1.94,0),hair,"bun" if shirt==Color("b88ca1") and hair_tone.a<=0 else "classic")
 	hair_mesh.name="Hair"
 	for side in [-1,1]:
 		ball(p,Vector3(side*0.47,1.92,0),Vector3(0.18,0.28,0.2),skin)
@@ -594,20 +921,14 @@ static func person(parent: Node3D, pos: Vector3, shirt: Color, skin_tone: Color=
 		arm.rotation.z=side*0.065
 		# Injection-molded single-axis toy arm: sits flush against the torso shoulder
 		# with an internal shoulder pin bridging seamlessly across rotation.x swings.
-		var pin := molded_limb(arm,Vector3(-side*0.055,-0.01,0),0.115,0.125,0.18,shirt,0.055,0.055)
+		var pin := molded_limb(arm,Vector3(-side*0.055,-0.065,0),0.095,0.105,0.18,shirt,0.055,0.055)
 		pin.rotation.z = PI * 0.5
 		pin.set_meta("no_sdf_blend", true)
 		molded_limb(arm,Vector3(0,-0.25,0),0.135,0.145,0.58,shirt,0.10,0.04,0.96,1.0)
 		molded_limb(arm,Vector3(0,-0.58,0),0.102,0.11,0.18,skin,0.042,0.082)
-	var eyes:=Node3D.new()
-	p.add_child(eyes)
-	eyes.name="Eyes"
-	eyes.position=Vector3(0,1.98,-0.413)
-	for side in [-1,1]:
-		ball(eyes,Vector3(side*0.205,0,0),Vector3(0.12,0.175,0.075),Color("3b4037"))
-		ball(eyes,Vector3(side*0.205-0.025,0.045,-0.04),Vector3.ONE*0.033,Color("fff1d6"))
-	ball(p,Vector3(0,1.84,-0.455),Vector3(0.15,0.13,0.16),skin.lightened(0.08))
-	ball(p,Vector3(0,1.68,-0.41),Vector3(0.17,0.055,0.045),Color("956352"))
+	# Eyes and smile are printed on the head; the Eyes node still blinks.
+	ToyFace.print_on(p,skin)
+	ToyClothes.print_on(p,shirt)
 	soften_toy_shine(p)
 	return p
 
@@ -620,7 +941,7 @@ static func articulate_head(person: Node3D) -> Node3D:
 	pivot.position=Vector3(0,1.55,0)
 	for child in person.get_children():
 		if child==pivot: continue
-		if child is MeshInstance3D and child.position.y>=1.6 or child.name in ["Eyes","HeadDetails"]: child.reparent(pivot)
+		if child is MeshInstance3D and child.position.y>=1.6 or child.name in ["Eyes","FacePrint","HeadDetails"]: child.reparent(pivot)
 	return pivot
 
 static func walking_legs(person: Node3D) -> Array[Node3D]:
@@ -771,7 +1092,7 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 	_collect_fixed(root,excluded,meshes)
 	if cache_name.is_empty(): cache_name=root.get_script().resource_path.get_file().get_basename()
 	var cache_path: String="res://assets/scenery/"+cache_name+".scn"
-	var signature: Array=["toy-arrival-vertices-v2"]
+	var signature: Array=["toy-arrival-vertices-v4"]
 	for node in meshes:
 		var palette: Array=[]
 		for surface in node.mesh.get_surface_count():

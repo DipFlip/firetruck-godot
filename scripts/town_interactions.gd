@@ -80,7 +80,7 @@ func _ready() -> void:
 		var p: Vector3=garden+Vector3(0,0,2.5)
 		add_prop("fence",p,_parts(game.town,p+Vector3.UP*.65,Vector3(4.3,.66,.15)),Vector3(8.5,1.3,.15),Vector3.UP*.65,1.0)
 	for child in game.atmosphere.get_children():
-		if child is MeshInstance3D and child.mesh is SphereMesh and child.scale.is_equal_approx(Vector3(.9,.92,.8)):
+		if child is MeshInstance3D and child.get_meta("toy_bush",false) and child.position.y<.5:
 			add_prop("bush",child.global_position-Vector3.UP*.44,[child],Vector3(.78,.82,.7),Vector3.UP*.44,.42)
 	for p in [Vector3(8,0,10),Vector3(-8,0,-15),Vector3(29,0,23),Vector3(9,0,-26)]:
 		add_prop("planter",p,_parts(game.atmosphere,p+Vector3.UP*.8,Vector3(.55,.81,.55)),Vector3(.9,1.5,.9),Vector3.UP*.75,.5)

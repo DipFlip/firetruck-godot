@@ -540,7 +540,8 @@ func _build_paddock(parent: Node3D) -> void:
 	_food_stand(parent,Vector3(65,0,24))
 	var grill:=TownProps.toy_group(parent,Vector3(62,0,16),"drop","RaceGrill")
 	TownProps.cylinder(grill,Vector3(0,.7,0),.6,1.2,Color("465763"))
-	TownProps.cylinder(grill,Vector3(0,1.4,0),1,.35,Color("a65043"))
+	TownProps.lathe(grill,Vector3.ZERO,[Vector2(0,1.2),Vector2(.80,1.22),Vector2(.98,1.34),Vector2(1.0,1.575),Vector2(.94,1.575),Vector2(.93,1.42),Vector2(0,1.42)],Color("a65043"))
+	Barbecue.cooking_grate(grill,1.535,.93)
 	# Loose shore clusters leave broad, smooth routes into the recessed pond.
 	var rng_shore:=RandomNumberGenerator.new()
 	rng_shore.seed=3187
@@ -550,7 +551,7 @@ func _build_paddock(parent: Node3D) -> void:
 		if absf(angle-1.5)<.4 or absf(angle-4.5)<.35: continue
 		var radial:=rng_shore.randf_range(.95,1.06)
 		var at:=RaceCourse.POND_CENTRE+Vector2(cos(angle),sin(angle))*RaceCourse.POND_RADIUS*radial
-		var rock:=TownProps.ball(parent,Vector3(at.x,.18,at.y),Vector3(rng_shore.randf_range(.5,1.3),rng_shore.randf_range(.3,.7),rng_shore.randf_range(.45,.95)),Color("b3ad92"))
+		var rock:=TownProps.rock(parent,Vector3(at.x,.18,at.y),Vector3(rng_shore.randf_range(.5,1.3),rng_shore.randf_range(.3,.7),rng_shore.randf_range(.45,.95)),Color("b3ad92"),j%5)
 		rock.rotation.y=rng_shore.randf_range(0,TAU)
 	for i in 3:
 		var duck:=ToyModels.build_duck(self,Vector3(-29+i,-.27,40),i)
@@ -688,6 +689,8 @@ func _tent(parent: Node3D, at: Vector3, color: Color) -> void:
 	TownProps.box(parent,Vector3.UP*.09,Vector3(6,.18,5),Color("ddbc86"))
 	var canvas:=SurfaceTool.new()
 	canvas.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Flat canvas panels: shared normals smeared the light across the ridge.
+	canvas.set_smooth_group(-1)
 	var a:=Vector3(-3,.15,-2.5)
 	var b:=Vector3(3,.15,-2.5)
 	var c:=Vector3(0,3.2,-2.5)
@@ -981,16 +984,18 @@ func _person(parent: Node3D, at: Vector3, shirt: Color, walking: bool=false, wor
 		moving_parts.append(rig.left)
 		moving_parts.append_array(TownProps.walking_legs(person))
 	var palette:=shirt.to_html(false)+"_"+skin.to_html(false)+"_"+hair.to_html(false)
-	TownProps.merge_fixed_geometry(person,moving_parts,"race_person_"+palette+("_walking" if walking else "_operator" if working else "_clapper" if two_arms else ""))
+	# Printed clothes carry their own colours, so they stay out of the plain batch.
+	var apart: Array[Node3D]=moving_parts.duplicate()
+	apart.append(person.get_node("ClothesPrint"))
+	TownProps.merge_fixed_geometry(person,apart,"race_person_"+palette+("_walking" if walking else "_operator" if working else "_clapper" if two_arms else ""))
 	# Each moving limb/face remains one small batch, rather than separate meshes
 	# for hands, sleeves, shoes and eye highlights.
 	for part in moving_parts:
 		var key:="race_person_head_"+palette if part==head else "race_walking_leg" if part.name in ["LegLeft","LegRight"] else "race_person_arm_"+palette
 		var excluded: Array[Node3D]=[]
-		if part==head: excluded.append(eyes)
+		if part==head: excluded.append_array([eyes,head.get_node("FacePrint")])
 		elif part==rig.right and rig.snack!=null: excluded.append(rig.snack)
 		TownProps.merge_fixed_geometry(part,excluded,key)
-	TownProps.merge_fixed_geometry(eyes,[],"race_person_eyes")
 	if rig.snack!=null: TownProps.merge_fixed_geometry(rig.snack,[],"race_snack_"+str(rig.snack.name).to_snake_case())
 	return person
 

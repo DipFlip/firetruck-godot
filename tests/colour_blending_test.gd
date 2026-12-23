@@ -66,11 +66,15 @@ func run() -> void:
 		sharp=sharp and categories[indices[i]].x==categories[indices[i+1]].x and categories[indices[i]].x==categories[indices[i+2]].x
 	check(sharp,"No person triangle crosses a skin, shirt, hair or detail colour boundary")
 	var buttons:=0
-	var eyes:=0
+	var solid_eyes:=0
 	for i in vertices.size():
 		if categories[i].x==3 and colours[i].is_equal_approx(Color("e8d4ac")): buttons+=1
-		if categories[i].x==3 and colours[i].is_equal_approx(Color("3b4037")): eyes+=1
-	check(buttons>200 and eyes>200,"Original button and dot-eye geometry remains in the mesh")
+		if categories[i].x==3 and colours[i].is_equal_approx(Color("3b4037")): solid_eyes+=1
+	check(buttons==0 and solid_eyes==0 and people.all(func(item): return item.toy.find_child("ClothesPrint",true,false).visible),"Buttons and faces are printed separately, never molded into the body")
+	check(people.all(func(item):
+		var printed: MeshInstance3D=item.toy.find_child("PrintedEyes",true,false)
+		var smile: MeshInstance3D=item.toy.find_child("Smile",true,false)
+		return printed and smile and printed.layers!=0 and smile.layers!=0),"Every blended person keeps their own printed eyes and smile")
 	var bind:=posed_vertices(rig)
 	rig.toy.get_node("ArmLeft").rotation.z=-2.65
 	rig.toy.get_node("ArmRight").rotation.z=2.65

@@ -21,7 +21,12 @@ func run() -> void:
 	game.truck.freeze=true
 	game.truck.set_physics_process(false)
 	var race: ToyRaceTrack=game.travel.race
-	check(game.maple_fire is ToyFire and race.grill_fire is ToyFire and game.town.flames==game.maple_fire.flames,"Both grill fires use the same component, preserving Maple's authored flames")
+	check(game.maple_fire is ToyFire and race.grill_fire is ToyFire and game.town.flames==game.maple_fire.flames and game.maple_fire.flames.size()==1 and race.grill_fire.flames.size()==1,"Both grill fires use the same component, each drawn as one joined fire")
+	var sparks: Array=game.maple_fire.sparks
+	check(sparks.size()==game.maple_fire.embers.size() and ["life","speed","size","angle"].all(func(key): return sparks.map(func(spark): return snappedf(spark[key],.001)).reduce(func(seen,value): return seen if value in seen else seen+[value],[]).size()>8),"Sparks each get their own lifetime, speed, size and starting angle")
+	var pit: Node3D=game.travel.winter.bonfire_fire.get_parent()
+	var logs: Array=pit.get_children().filter(func(part): return part is MeshInstance3D and part.mesh is CylinderMesh)
+	check(logs.size()>=12 and logs.all(func(part): return (part.transform*part.mesh.get_aabb()).end.y<.75),"Bonfire logs stay low, beneath the flames")
 	for is_race in [false,true]:
 		if is_race:
 			game.travel.start(true)

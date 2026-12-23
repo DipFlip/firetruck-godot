@@ -32,6 +32,45 @@ def box(name,p,s,c,bevel=.05):
 def ball(name,p,s,c):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=10,radius=.5,location=g(p));o=bpy.context.object
     o.scale=(s[0],s[2],s[1]);return finish(o,name,c)
+def bush_shells():
+    # The game's garden bush at window-box size: a domed base with leafy pads
+    # set into it. Returns separate shells of (vertices, faces), y up, unit size.
+    def dome(a,t):
+        b=t*math.pi/2;r=.435*max(0,math.cos(b))**.62 if t<.999 else 0
+        return (math.cos(a)*r,-.47+.90*math.sin(b)**.86,math.sin(a)*r)
+    def unit(v):
+        n=math.sqrt(sum(x*x for x in v));return tuple(x/n for x in v)
+    def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+    def shell(rows):
+        n=len(rows[0]);faces=[]
+        for r in range(len(rows)-1):
+            for i in range(n):
+                j=(i+1)%n;faces.append((r*n+i,(r+1)*n+i,r*n+j))
+                if r<len(rows)-2:faces.append((r*n+j,(r+1)*n+i,(r+1)*n+j))
+        return [p for row in rows for p in row],faces
+    shells=[shell([[dome(i*math.tau/12,r/6) for i in range(12)] for r in range(7)])]
+    for t,count,turn in [(.22,6,.2),(.58,5,.7),(1,1,0)]:
+        for i in range(count):
+            a=turn+i*math.tau/count;at=dome(a,t);out=(0,1,0)
+            if t<1:
+                p,q=dome(a,t+.01),dome(a,t-.01);out=unit(cross([x-y for x,y in zip(p,q)],(-math.sin(a),0,math.cos(a))))
+                if out[0]*at[0]+out[2]*at[2]<0:out=tuple(-x for x in out)
+            side=unit(cross(out,(0,1,0) if abs(out[1])<.9 else (1,0,0)));up=cross(side,out);rows=[]
+            for r in range(4):
+                b=(1-r/3)*math.pi*.56;ring=[]
+                for k in range(9):
+                    c=k*math.tau/9;x=math.cos(c)*.235*math.sin(b);y=math.sin(c)*.215*math.sin(b);z=math.cos(b)*.115-.05
+                    ring.append(tuple(at[n]+side[n]*x+up[n]*y+out[n]*z for n in range(3)))
+                rows.append(ring)
+            shells.append(shell(rows))
+    return shells
+def bush(name,p,s,c):
+    vertices=[];faces=[]
+    for points,tris in bush_shells():
+        start=len(vertices);vertices+=[(x*s[0],-z*s[2],y*s[1]) for x,y,z in points];faces+=[tuple(start+n for n in f) for f in tris]
+    mesh=bpy.data.meshes.new(name);mesh.from_pydata(vertices,[],faces);mesh.update()
+    o=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(o);o.location=g(p);bpy.context.view_layer.objects.active=o
+    return finish(o,name,c)
 def cyl(name,p,r,h,c,axis='Y'):
     bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=r,depth=h,location=g(p));o=bpy.context.object
     if axis=='X':o.rotation_euler.y=math.pi/2
@@ -186,7 +225,7 @@ def building(kind,wall,roof):
             for y in range(7):box('ShutterSlat',(x+side*1.13,1.95+y*.22,3.23),(.29,.06,.03),'496f6f',.01)
         box('FlowerBox',(x,1.58,3.35),(2.05,.38,.55),'ae7855',.05)
         for i in range(6):
-            ball('Plant',(x-.82+i*.32,1.87,3.38),(.44,.42,.43),'78986b')
+            bush('Plant',(x-.82+i*.32,1.87,3.38),(.44,.42,.43),'78986b')
             ball('Flower',(x-.82+i*.32,2.02,3.41),(.16,.17,.15),'e7ba70' if i%2 else 'cf8480')
     box('DoorFrame',(0,1.5,3.07),(1.72,2.8,.2),'f1e1bc',.08)
     box('Door',(0,1.43,3.2),(1.42,2.57,.1),'4d7772',.08)
@@ -198,8 +237,9 @@ def building(kind,wall,roof):
             x=-3.8+i*.69
             o=box('AwningStripe',(x,3.87,3.75),(.69,.11,1.45),'e5b471' if i%2 else 'fff0ce',.025);o.rotation_euler.x=-.2
             box('AwningScallop',(x,3.68,4.42),(.68,.27,.09),'e5b471' if i%2 else 'fff0ce',.08)
-        box('ShopSign',(0,4.44,3.15),(5.5,.55,.17),'4d7069',.06)
-        text('SignLetters','SUNRISE BAKERY',(0,4.43,3.255),.32,'fff1ce')
+        # In front of the eave, standing on the awning, so the roof never hides it.
+        box('ShopSign',(0,4.38,3.90),(5.5,.55,.17),'4d7069',.06)
+        text('SignLetters','SUNRISE BAKERY',(0,4.37,4.005),.32,'fff1ce')
     else:
         box('AddressPlate',(.9,2.75,3.18),(.4,.25,.04),'efddb6',.02)
     # Side windows make all viewpoints designed, not just the front.

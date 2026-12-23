@@ -138,7 +138,7 @@ func _ready() -> void:
 		TownProps.tree(self,p,randf_range(1.1,1.8))
 	for x in [-7,7,29,-29]:
 		for z in [-28,10,29]:
-			TownProps.cylinder(self,Vector3(x,2.1,z),0.07,4.2,Color("47616a"))
+			TownProps.cylinder(self,Vector3(x,2.04,z),0.07,4.08,Color("47616a"))
 			TownProps.box(self,Vector3(x,4.1,z),Vector3(0.7,0.18,0.6),Color("fff0bf"))
 	for spec in TownLayout.BENCHES:
 		TownProps.bench(self,spec.position,float(spec.yaw))

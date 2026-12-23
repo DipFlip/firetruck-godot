@@ -90,7 +90,7 @@ func _ready() -> void:
 		for side in [-1,1]:
 			for n in range(5):
 				var p: Vector3=garden+Vector3(side*(2.7+n*.65),0,5.8)
-				TownProps.ball(self,p+Vector3.UP*.44,Vector3(.9,.92,.8),Color("769266") if n%2 else Color("829d6b"))
+				TownProps.bush(self,p+Vector3.UP*.44,Vector3(.96,.94,.9),Color("769266") if n%2 else Color("829d6b"),n%3)
 			for n in range(5):
 				var p: Vector3=garden+Vector3(side*3+randf_range(-1,1),0,4+randf_range(0,1))
 				_flower(p,Color("e65d9a") if n%2 else Color("a479df"))
@@ -128,7 +128,7 @@ func _ready() -> void:
 	_garden_walk([Vector3(-15.0,0,18.85),Vector3(-15.0,0,30.0)])
 	for p in [Vector3(8,0,10),Vector3(-8,0,-15),Vector3(29,0,23),Vector3(9,0,-26)]:
 		TownProps.cylinder(self,p+Vector3.UP*.42,.46,.84,Color("b48868"))
-		TownProps.ball(self,p+Vector3.UP*.99,Vector3(1.1,1.1,1.1),Color("779569"))
+		TownProps.bush(self,p+Vector3.UP*1.02,Vector3(1.16,1.1,1.16),Color("779569"),1)
 		for i in range(4): _flower(p+Vector3(randf_range(-.4,.4),.9,randf_range(-.4,.4)),Color("d59886"))
 	# Centre-line dashes continue over the new road ends.
 	for line in [-36,0,36]:
@@ -141,6 +141,7 @@ func _ready() -> void:
 				TownProps.box(self,Vector3(p,0.08,line),Vector3(1.5,0.02,0.13),Color("f4d898")).set_meta("batch_static",true)
 	fire=ToyFire.new()
 	fire.name="BarbecueFire"
+	fire.seat=Vector3(0,1.47,0)
 	fire.game=game
 	fire.position=TownLayout.FIRE
 	fire.flames=town.flames
@@ -222,11 +223,16 @@ func _garden_walk(waypoints: Array, corner_radius: float = 2.2) -> void:
 
 func _flower(p: Vector3, color: Color) -> void:
 	var parts: Array[MeshInstance3D]=[]
-	parts.append(TownProps.cylinder(self,p+Vector3.UP*.22,.025,.44,Color("718d60")))
-	for i in range(5):
-		var a:=i*TAU/5
-		parts.append(TownProps.ball(self,p+Vector3(cos(a)*.09,.47,sin(a)*.09),Vector3(.15,.09,.15),color))
-	parts.append(TownProps.ball(self,p+Vector3.UP*.49,Vector3(.10,.07,.10),Color("f0d493")))
+	parts.append(TownProps.cylinder(self,p+Vector3.UP*.22,.036,.44,Color("718d60")))
+	var bloom:=MeshInstance3D.new()
+	bloom.mesh=TownProps.blossom_mesh()
+	bloom.material_override=TownProps.material(color)
+	add_child(bloom)
+	bloom.position=p+Vector3.UP*.44
+	bloom.rotation.y=p.x*3.7+p.z*5.3
+	bloom.scale=Vector3(.36,.32,.36)
+	parts.append(bloom)
+	parts.append(TownProps.ball(self,p+Vector3.UP*.495,Vector3(.11,.085,.11),Color("f0d493")))
 	for part in parts:
 		part.set_meta("batch_static",true)
 		part.set_meta("toy_pivot",p)

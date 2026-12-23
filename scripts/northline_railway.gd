@@ -54,13 +54,20 @@ func _ready() -> void:
 	for ends in [Vector2(-80,-40.3),Vector2(-31.7,-4.3),Vector2(4.3,31.7),Vector2(40.3,80)]:
 		var length: float=ends.y-ends.x
 		var centre: float=(ends.x+ends.y)*.5
-		TownProps.box(tracks,Vector3(centre,.045,TRACK_Z),Vector3(length,.08,3.4),Color("9e9d87"))
+		# Square ends meet the crossings; a stretched rounded box tapers to a point.
+		var bed:=MeshInstance3D.new()
+		var bed_mesh:=BoxMesh.new()
+		bed_mesh.size=Vector3(length,.08,3.4)
+		bed.mesh=bed_mesh
+		bed.material_override=TownProps.material(Color("9e9d87"))
+		tracks.add_child(bed)
+		bed.position=Vector3(centre,.045,TRACK_Z)
 	for z in [-.98,.98]: TownProps.box(tracks,Vector3(0,.13,TRACK_Z+z),Vector3(160,.12,.13),Color("667d83"))
 	for x in range(-78,79,2):
 		if absf(x)<4.3 or absf(x-36)<4.3 or absf(x+36)<4.3: continue
 		TownProps.box(tracks,Vector3(x,.085,TRACK_Z),Vector3(.30,.09,2.7),Color("857461"))
 	var crossing_slab:=BoxMesh.new()
-	crossing_slab.size=Vector3(8.6,.055,3.26)
+	crossing_slab.size=Vector3(8.6,.055,3.4)
 	var crossing_material:=TownProps.material(Color("9e9d87"))
 	for x in [-36,0,36]:
 		# Concrete level crossing matches the railway bed while leaving both rails clear.
@@ -117,8 +124,7 @@ func _ready() -> void:
 	driver.name="RowanTheDriver"
 	TownProps.molded_hat(driver,Vector3(0,1.94,0),Color("365868"),"cap").set_meta("blend_accessory",true)
 	TownProps.molded_hat(driver,Vector3(0,1.94,0),Color("283c4b"),"cap_visor").set_meta("blend_accessory",true)
-	TownProps.ball(driver,Vector3(0,2.63,0.01),Vector3.ONE*0.11,Color("d9b579")).set_meta("blend_accessory",true)
-	for x in [-.10,.10]: TownProps.ball(driver,Vector3(x,1.78,-.42),Vector3(.23,.075,.055),Color("694f3f")).set_meta("blend_accessory",true)
+	TownProps.ball(driver,Vector3(0,2.64,0),Vector3(.12,.06,.12),Color("d9b579")).set_meta("blend_accessory",true)
 	ToyModels.dress_person(driver,"rowan")
 	TownProps.soften_toy_shine(driver)
 	driver_guard=PersonalSpace.protect(driver,game.truck)

@@ -47,11 +47,12 @@ func _ready() -> void:
 		if side>0:
 			var end_wall:=TownProps.box(self,Vector3(side*4.7,-.65,0),Vector3(.6,1.3,6),Color.WHITE,true)
 			end_wall.material_override=tiles
-			TownProps.box(self,Vector3(side*4.7,.025,0),Vector3(.64,.10,6.1),Color("e6f1f3"),true)
+			TownProps.box(self,Vector3(side*4.7,.025,0),Vector3(.64,.10,6.04),Color("e6f1f3"),true)
 			TownProps.box(self,Vector3(side*4.395,-.17,0),Vector3(.02,.09,4.8),Color("427d9c"))
 		var wall:=TownProps.box(self,Vector3(0,-.65,side*2.7),Vector3(8.8,1.3,.6),Color.WHITE,true)
 		wall.material_override=tiles
-		TownProps.box(self,Vector3(0,.025,side*2.7),Vector3(8.8,.10,.64),Color("e6f1f3"),true)
+		# Run through to the outer edge so both rims share one corner.
+		TownProps.box(self,Vector3(.31,.025,side*2.7),Vector3(9.42,.10,.64),Color("e6f1f3"),true)
 		# Dark waterline tiles make the rising depth easy to judge.
 		TownProps.box(self,Vector3(0,-.17,side*2.395),Vector3(8.8,.09,.02),Color("427d9c"))
 	_exit_slope(tiles)

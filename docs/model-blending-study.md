@@ -7,7 +7,7 @@ Open the web release with `?models=blend` for the side-by-side comparison, initi
 The offline baker uses the same rules for every candidate:
 
 - Only source surfaces that actually touch may join. Identical colours across a gap remain separate.
-- People join identical paint colours within one rigid joint. Skin, hair and clothing keep hard boundaries. Dot eyes, buttons, noses and trim retain their original geometry.
+- People join identical paint colours within one rigid joint. Skin, hair and clothing keep hard boundaries. Buttons and trim retain their original geometry. Faces are not part of the blend: `scripts/toy_face.gd` prints each person's eyes, brows, blush and smile onto the head as flat ink, so everyone sharing the mesh can look different.
 - Tree foliage can join across green and golden foliage shades in both tree variants. The trunk and branches retain their exact original triangles and colours. Each rotated leaf ellipsoid is recovered from its source vertices, rather than replaced by its larger bounding box.
 - Hydrant red barrels and crossbars join; their yellow caps remain separate. Their smaller geometry uses a finer bake grid.
 - Moving shoulders stay separate in gameplay. Joining the arm and torso can be skinned, but it stretches the armpit during raised-arm poses. The preview's optional experiment retains that comparison.

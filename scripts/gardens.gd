@@ -23,13 +23,12 @@ func _ready() -> void:
 		for n in 13:
 			var p:=beds[i]+Vector3(rng.randf_range(-1.15,1.15),.1,rng.randf_range(-.65,.65))
 			var height:=rng.randf_range(.28,.52)
-			stems.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.028,height,.028)),p+Vector3.UP*height*.5))
+			stems.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.052,height,.052)),p+Vector3.UP*height*.5))
 			var head:=p+Vector3.UP*height
-			centers.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.095,.065,.095)),head+Vector3.UP*.025))
-			for petal in 5:
-				var a:=petal*TAU/5
-				petals.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3(.17,.065,.11)),head+Vector3(cos(a)*.115,0,sin(a)*.115)))
-				petal_colors.append(palette[i%palette.size()])
+			centers.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.115,.085,.115)),head+Vector3.UP*.052))
+			# One blended blossom per flower, turned so neighbours do not match.
+			petals.append(Transform3D(Basis(Vector3.UP,n*1.9).scaled(Vector3(.40,.34,.40)),head))
+			petal_colors.append(palette[i%palette.size()])
 			flower_count+=1
 		_butterfly(beds[i],palette[(i+2)%palette.size()],i)
 	# Low leafy plants around gardens. Individual leaves replace rounded mounds.
@@ -50,7 +49,7 @@ func _ready() -> void:
 	var sphere:=SphereMesh.new()
 	sphere.radial_segments=8
 	sphere.rings=4
-	_batch(sphere,petals,petal_colors,Color.WHITE)
+	_batch(TownProps.blossom_mesh(),petals,petal_colors,Color.WHITE)
 	_batch(sphere,centers,[],Color("ffd04c"))
 	_batch(sphere,foliage,greens,Color.WHITE)
 	_batch(sphere,leaves,leaf_colors,Color.WHITE)
@@ -58,7 +57,7 @@ func _ready() -> void:
 	stem.top_radius=.5
 	stem.bottom_radius=.5
 	stem.height=1
-	stem.radial_segments=5
+	stem.radial_segments=8
 	_batch(stem,stems,[],Color("3b9858"))
 
 func _batch(mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color], color: Color) -> void:

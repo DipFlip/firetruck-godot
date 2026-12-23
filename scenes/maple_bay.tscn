@@ -708,7 +708,7 @@ metadata/toy_finish = true
 [sub_resource type="CylinderMesh" id="CylinderMesh_363s4"]
 top_radius = 0.07
 bottom_radius = 0.07
-height = 4.2
+height = 4.08
 radial_segments = 20
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xuam1"]
@@ -3544,7 +3544,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
 shape = SubResource("BoxShape3D_m0f2l")
 
 [node name="@MeshInstance3D@548" type="MeshInstance3D" parent="." unique_id=1334025156]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.1, -28)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.04, -28)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3554,7 +3554,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@550" type="MeshInstance3D" parent="." unique_id=1719877763]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.1, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.04, 10)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3564,7 +3564,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@552" type="MeshInstance3D" parent="." unique_id=1224860112]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.1, 29)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.04, 29)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3574,7 +3574,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@554" type="MeshInstance3D" parent="." unique_id=1426231222]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.1, -28)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.04, -28)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3584,7 +3584,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@556" type="MeshInstance3D" parent="." unique_id=1612492125]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.1, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.04, 10)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3594,7 +3594,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@558" type="MeshInstance3D" parent="." unique_id=152792092]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.1, 29)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2.04, 29)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3604,7 +3604,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@560" type="MeshInstance3D" parent="." unique_id=1497023767]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.1, -28)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.04, -28)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3614,7 +3614,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@562" type="MeshInstance3D" parent="." unique_id=1002861611]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.1, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.04, 10)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3624,7 +3624,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@564" type="MeshInstance3D" parent="." unique_id=2070326317]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.1, 29)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.04, 29)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3634,7 +3634,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@566" type="MeshInstance3D" parent="." unique_id=1092161491]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.1, -28)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.04, -28)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3644,7 +3644,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@568" type="MeshInstance3D" parent="." unique_id=662071568]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.1, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.04, 10)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 
@@ -3654,7 +3654,7 @@ material_override = SubResource("StandardMaterial3D_xuam1")
 mesh = SubResource("ArrayMesh_q7q22")
 
 [node name="@MeshInstance3D@570" type="MeshInstance3D" parent="." unique_id=2061887086]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.1, 29)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.04, 29)
 material_override = SubResource("StandardMaterial3D_146ks")
 mesh = SubResource("CylinderMesh_363s4")
 

@@ -70,6 +70,7 @@ func _pose_bird(bird: Dictionary, open: float, peck: float, step: float, flap: f
 		# flight wing vertically. Unfold the same mesh smoothly on takeoff.
 		bird.feathers[i].position=Vector3(side*.01,-.02,.045).lerp(Vector3(side*.20,0,0),open)
 		bird.feathers[i].scale=Vector3(.065,.18,.31).lerp(Vector3(.44,.045,.20),open)
+		ToyModels.pose_wing_tip(bird.feathers[i],side,open)
 		bird.wings[i].rotation.z=-side*sin(flap)*.8*open
 		bird.legs[i].rotation.x=lerpf(step*side,-1.1,open)
 		bird.legs[i].position.y=lerpf(.06,.13,open)

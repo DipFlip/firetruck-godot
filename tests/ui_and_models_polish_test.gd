@@ -59,6 +59,21 @@ func run() -> void:
 	var leg_meshes := test_person.get_children().filter(func(c: Node): return c is MeshInstance3D and absf(absf((c as Node3D).position.x) - 0.22) < 0.02 and (c as Node3D).position.y > 0.25)
 	check(leg_meshes.size() == 2 and leg_meshes.all(func(m: MeshInstance3D): return m.mesh is ArrayMesh and m.get_meta("sdf_kind", "") == "cylinder"),
 		"Character legs use smooth filleted molded cylinders with no sharp box corners")
+	# Printed faces lie on the head instead of standing proud of it.
+	ToyModels.dress_person(test_person, "maya")
+	var flat := true
+	for label in ["PrintedEyes", "Smile", "Eyebrows", "MouthOpen"]:
+		var ink := test_person.find_child(label, true, false) as MeshInstance3D
+		for v: Vector3 in ink.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var at: Vector3 = test_person.to_local(ink.to_global(v)) - ToyFace.HEAD_AT
+			flat = flat and absf((at / ToyFace.HEAD).length() - 1.0) < 0.05
+	check(flat, "Eyes, brows, smile and reaction mouth are ink printed on the curve of the head")
+	ToyModels.set_face_reaction(test_person, true, true)
+	check(test_person.find_child("MouthOpen", true, false).visible and not test_person.find_child("Smile", true, false).visible,
+		"A reaction swaps the printed smile for an open mouth")
+	ToyModels.set_face_reaction(test_person, false)
+	check(not test_person.find_child("MouthOpen", true, false).visible and test_person.find_child("Smile", true, false).visible,
+		"The printed smile returns after a reaction")
 	test_person.queue_free()
 
 	# --- 3. In-Place Morphing NPCAttention + Unified Rounded Silhouette ---

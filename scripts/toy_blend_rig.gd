@@ -70,7 +70,7 @@ func setup(owner_toy: Node3D, kind: String) -> void:
 		skeleton=Skeleton3D.new()
 		skeleton.name="ToySkeleton"
 		add_child(skeleton)
-		rests.assign([Transform3D.IDENTITY,Transform3D(Basis.from_euler(Vector3(0,0,-.065)),Vector3(-.445,1.32,0)),Transform3D(Basis.from_euler(Vector3(0,0,.065)),Vector3(.445,1.32,0)),Transform3D(Basis.IDENTITY,Vector3(0,1.55,0)),Transform3D(Basis.IDENTITY,Vector3(-.22,.72,0)),Transform3D(Basis.IDENTITY,Vector3(.22,.72,0)),Transform3D(Basis.IDENTITY,Vector3(0,1.98,-.413))])
+		rests.assign([Transform3D.IDENTITY,Transform3D(Basis.from_euler(Vector3(0,0,-.065)),Vector3(-.445,1.32,0)),Transform3D(Basis.from_euler(Vector3(0,0,.065)),Vector3(.445,1.32,0)),Transform3D(Basis.IDENTITY,Vector3(0,1.55,0)),Transform3D(Basis.IDENTITY,Vector3(-.22,.72,0)),Transform3D(Basis.IDENTITY,Vector3(.22,.72,0)),Transform3D(Basis.IDENTITY,ToyFace.EYES_AT)])
 		joints.assign([toy,toy.get_node_or_null("ArmLeft"),toy.get_node_or_null("ArmRight"),toy.get_node_or_null("HeadPivot"),toy.get_node_or_null("LegLeft"),toy.get_node_or_null("LegRight"),toy.find_child("Eyes",true,false)])
 		var skin:=Skin.new()
 		for i in BONE_NAMES.size():

@@ -7,6 +7,8 @@ extends RefCounted
 
 static var capsule_meshes: Dictionary = {}
 static var torus_meshes: Dictionary = {}
+static var cloth_meshes: Dictionary = {}
+static var cloth_paint: Dictionary = {}
 
 static func _capsule(parent: Node3D, pos: Vector3, radius: float, height: float, color: Color) -> MeshInstance3D:
 	var key := Vector2(radius, height)
@@ -30,7 +32,7 @@ static func _torus(parent: Node3D, pos: Vector3, inner: float, outer: float, col
 		var mesh := TorusMesh.new()
 		mesh.inner_radius = inner
 		mesh.outer_radius = outer
-		mesh.rings = 20
+		mesh.rings = 48 if outer > 0.4 else 24
 		mesh.ring_segments = 10
 		torus_meshes[key] = mesh
 	var node := MeshInstance3D.new()
@@ -82,20 +84,10 @@ static func dress_person(person: Node3D, style: String = "default", accent: Colo
 		elif part.name == "Hair" or at.distance_to(Vector3(0, 2.29, 0.06)) < 0.05: hair = mat.albedo_color
 	if accent.a <= 0.0: accent = shirt.lightened(0.22)
 
-	# Expressive eyebrows, rosy cheek dots and hidden reaction mouth ("O" / grin).
-	var brow_color := hair.darkened(0.18)
-	var brows := Node3D.new()
-	brows.name = "Eyebrows"
-	head_details.add_child(brows)
-	for side in [-1, 1]:
-		var brow := _capsule(brows, Vector3(side * 0.205, 0.165, -0.415), 0.024, 0.145, brow_color)
-		brow.rotation.z = PI * 0.5 + side * 0.10
-		# Soft rosy cheek blush dots.
-		var cheek := TownProps.ball(head_details, Vector3(side * 0.305, -0.095, -0.365), Vector3(0.12, 0.08, 0.05), Color("e28d81"))
-		cheek.rotation.y = side * 0.48
-	var mouth_open := TownProps.ball(head_details, Vector3(0, -0.255, -0.425), Vector3(0.15, 0.14, 0.06), Color("7d3d3b"))
-	mouth_open.name = "MouthOpen"
-	mouth_open.visible = false
+	# Printed eyes, brows, blush and smile, plus a hidden reaction mouth.
+	ToyFace.personalise(person, head_details, style, skin, hair)
+
+	ToyClothes.print_on(person, shirt, style)
 
 	# Soft elliptical collar / neck transition so the head sits naturally on the torso.
 	var collar := _torus(outfit, Vector3(0, 1.49, 0), 0.175, 0.275, accent if style not in ["elsa", "astrid", "nora", "winter_skater", "winter_villager"] else Color("f0e6d2"))
@@ -113,47 +105,39 @@ static func dress_person(person: Node3D, style: String = "default", accent: Colo
 	# Style-specific sculpted single-piece hairpieces, headgear, glasses and snug clothes.
 	match style:
 		"maya":
-			# Single-piece molded auburn bob + cosy rounded raincoat pockets.
+			# Single-piece molded auburn bob; her raincoat pockets are printed.
 			TownProps.molded_hair(head_details, Vector3.ZERO, hair, "bob")
-			for side in [-1, 1]:
-				TownProps.molded_limb(outfit, Vector3(side * 0.24, 0.78, -0.305), 0.09, 0.032, 0.15, shirt.darkened(0.12), 0.028, 0.035)
 		"leo":
 			# Round dark glasses, single-piece molded curly hair, neat sculpted beard and snug barbecue apron.
 			_add_glasses(head_details, Color("3c474d"))
 			TownProps.molded_hair(head_details, Vector3.ZERO, hair, "curly")
-			TownProps.ball(head_details, Vector3(0, -0.33, -0.24), Vector3(0.54, 0.30, 0.34), hair)
-			TownProps.molded_limb(outfit, Vector3(0, 0.90, -0.326), 0.27, 0.042, 0.56, Color("c96f55"), 0.038, 0.05)
-			_waist_band(outfit, 0.94, 0.468, 0.318, 0.06, Color("c96f55"))
+			ToyFace.beard(head_details, hair)
+			_add_apron(outfit, Color("c96f55"))
 		"june":
-			# Round green glasses and pearl cardigan collar (June's sleek bun hair is built into person_bun).
+			# Round green glasses; her pearls are printed (June's sleek bun hair is built into person_bun).
 			_add_glasses(head_details, Color("5a8d73"))
-			for i in 5:
-				var a := -0.7 + i * 0.35
-				TownProps.ball(outfit, Vector3(sin(a) * 0.27, 1.46, -cos(a) * 0.24), Vector3.ONE * 0.072, Color("f6efdf"))
+			var band := _torus(head_details, Vector3(0, 0.555, 0.10), 0.115, 0.185, Color("d9b579"))
+			band.rotation.x = 0.16
 		"oliver":
-			# Single-piece sculpted sandy wave hair + crisp cream polo lapels.
+			# Single-piece sculpted sandy wave hair; the cream lapels are printed.
 			TownProps.molded_hair(head_details, Vector3.ZERO, hair, "wavy")
-			for side in [-1, 1]:
-				var lapel := TownProps.molded_limb(outfit, Vector3(side * 0.17, 1.43, -0.275), 0.085, 0.036, 0.11, Color("f4ecd8"), 0.028, 0.028)
-				lapel.rotation.z = -side * 0.35
 		"rowan":
-			# Molded brass collar kerchief (Rowan's sculpted cap & moustache live on northline_railway.gd).
+			# Molded brass collar kerchief and moustache (Rowan's cap lives on northline_railway.gd).
+			ToyFace.moustache(head_details, Color("694f3f"))
+			TownProps.cap_strap(head_details, 0.70, 0.045, Color("d9b579"))
 			var kerchief := _torus(outfit, Vector3(0, 1.46, 0), 0.185, 0.285, Color("d9b579"))
 			kerchief.scale = Vector3(1.0, 0.92, 0.84)
 		"kit":
 			_add_cap(head_details, Color("d47157"), Color("f3e5c7"))
-			_waist_band(outfit, 0.78, 0.472, 0.322, 0.075, Color("4b5a64"))
 		"sami":
 			_add_cap(head_details, Color("eee2c5"), Color("c86b56"))
-			TownProps.molded_limb(outfit, Vector3(0, 0.92, -0.326), 0.27, 0.042, 0.55, Color("f1e6cd"), 0.038, 0.05)
-			_waist_band(outfit, 0.96, 0.468, 0.318, 0.055, Color("f1e6cd"))
+			_add_apron(outfit, Color("f1e6cd"))
 		"nora":
 			_add_beanie(head_details, Color("c5807b"), Color("f3e8d2"))
 			_add_scarf(outfit, Color("e6c17b"))
 		"quinn":
 			_add_cap(head_details, Color("cd7058"), Color("f4e5be"))
-			for side in [-1, 1]:
-				_torus(head_details, Vector3(side * 0.18, 0.39, -0.45), 0.058, 0.105, Color("3c5664")).rotation.x = PI * 0.5
+			_add_goggles(head_details, Color("3c5664"), Color("f4e5be"), Color("8cc4d6"))
 		"piper":
 			_add_cap(head_details, Color("405b67"), Color("f4e5be"))
 			var trim := _torus(outfit, Vector3(0, 1.44, 0), 0.18, 0.28, Color("cd7058"))
@@ -164,22 +148,20 @@ static func dress_person(person: Node3D, style: String = "default", accent: Colo
 			_add_beanie(head_details, Color("4f949a"), Color("f4ebd8"))
 			_add_scarf(outfit, Color("d97762"))
 		"bram":
-			TownProps.ball(head_details, Vector3(0, -0.32, -0.24), Vector3(0.60, 0.36, 0.38), Color("c5c3b8"))
-			TownProps.ball(head_details, Vector3(0, -0.19, -0.40), Vector3(0.36, 0.125, 0.13), Color("b8b6ab"))
+			ToyFace.beard(head_details, Color("c5c3b8"), 0.10)
+			# It catches light the beard does not, so a flatter, deeper tone matches them.
+			ToyFace.moustache(head_details, Color("a5a39a"), 0.22, 0.046, 0.042)
 			var neck_trim := _torus(outfit, Vector3(0, 1.47, 0), 0.19, 0.30, Color("b84b44"))
 			neck_trim.scale = Vector3(1.0, 0.92, 0.84)
-			_waist_band(outfit, 0.74, 0.474, 0.324, 0.085, Color("3f6853"))
 		"astrid":
 			TownProps.molded_hair(head_details, Vector3.ZERO, hair, "long")
 			_add_earmuffs(head_details, Color("d9a34a"), Color("b88233"))
 			_add_scarf(outfit, Color("efe3c9"))
 		"torsten":
 			_add_beanie(head_details, Color("354c63"), Color("354c63"), false)
-			for side in [-1, 1]:
-				TownProps.ball(head_details, Vector3(side * 0.12, -0.17, -0.42), Vector3(0.24, 0.095, 0.08), Color("cfa060"))
+			ToyFace.moustache(head_details, Color("cfa060"))
 			var fur_collar := _torus(outfit, Vector3(0, 1.47, 0), 0.195, 0.33, Color("f3ead6"))
 			fur_collar.scale = Vector3(1.0, 0.92, 0.84)
-			_waist_band(outfit, 0.72, 0.476, 0.326, 0.09, Color("f3ead6"))
 		"winter_skater", "winter_villager":
 			if int(absf(person.position.x * 7 + person.position.z * 13)) % 2 == 0:
 				_add_beanie(head_details, accent, Color("f4ecd8"))
@@ -210,6 +192,57 @@ static func dress_person(person: Node3D, style: String = "default", accent: Colo
 static func _waist_band(outfit: Node3D, y: float, rx: float, rz: float, height: float, color: Color) -> MeshInstance3D:
 	return TownProps.molded_limb(outfit, Vector3(0, y, 0), rx, rz, height, color, height * 0.42, height * 0.42)
 
+# Cloth wrapped on the torso between two heights. Width is a half angle at each
+# height; every edge rounds down onto the coat, so nothing hangs in the air.
+static func _torso_cloth(outfit: Node3D, key: String, top: float, bottom: float, width: Callable, middle: Callable, lift: float, color: Color) -> void:
+	if not cloth_meshes.has(key):
+		var rows := 28
+		var columns := 36
+		var grid: Array = []
+		for r in rows + 1:
+			var row: Array = []
+			var v := float(r) / rows
+			# Closer rows near the hems keep their rounding smooth.
+			v = lerpf(v, 0.5 - 0.5 * cos(v * PI), 0.8)
+			var y := lerpf(top, bottom, v)
+			for c in columns + 1:
+				var u := lerpf(-1.0, 1.0, float(c) / columns)
+				u = lerpf(u, sin(u * PI * 0.5), 0.8)
+				var half: float = width.call(y)
+				var edge := minf((1.0 - absf(u)) * half * 0.40, minf(top - y, y - bottom))
+				var round_over := clampf(edge / 0.030, 0.0, 1.0)
+				row.append(ToyClothes.on_coat(float(middle.call(y)) + u * half, y, lerpf(-0.012, lift, sqrt(1.0 - pow(1.0 - round_over, 2.0)))))
+			grid.append(row)
+		cloth_meshes[key] = ToyFace.patch(grid)
+	var node := MeshInstance3D.new()
+	node.mesh = cloth_meshes[key]
+	# Cloth stays matt, so its hems do not flash white like plastic edges.
+	var paint_key := "cloth_" + str(color)
+	if not cloth_paint.has(paint_key):
+		var paint := TownProps.material(color).duplicate() as StandardMaterial3D
+		paint.clearcoat_enabled = false
+		paint.roughness = 0.75
+		paint.metallic_specular = 0.25
+		cloth_paint[paint_key] = paint
+	node.material_override = cloth_paint[paint_key]
+	outfit.add_child(node)
+
+# Cook's apron: a bib that flares into a skirt round the hips, a neck strap over
+# each shoulder, one wide pocket, and ties that knot behind.
+static func _add_apron(outfit: Node3D, color: Color) -> void:
+	var centred := func(_y: float) -> float: return 0.0
+	for side in [-1, 1]:
+		_torso_cloth(outfit, "apron_strap_%d" % side, 1.52, 1.29, func(_y: float) -> float: return 0.10, func(y: float) -> float: return side * lerpf(0.50, 0.66, (y - 1.29) / 0.23), 0.030, color.darkened(0.16))
+	_waist_band(outfit, 0.99, 0.482, 0.330, 0.075, color.darkened(0.16))
+	_torso_cloth(outfit, "apron", 1.41, 0.60, func(y: float) -> float: return lerpf(1.16, 0.62, smoothstep(0.96, 1.20, y)), centred, 0.078, color)
+	ToyClothes.apron_pocket(outfit, color, 0.078)
+	for side in [-1, 1]:
+		var loop := TownProps.ball(outfit, Vector3(side * 0.095, 1.0, 0.345), Vector3(0.19, 0.11, 0.07), color.darkened(0.16))
+		loop.rotation.z = side * 0.35
+		var tie := TownProps.molded_limb(outfit, Vector3(side * 0.055, 0.87, 0.345), 0.032, 0.018, 0.24, color.darkened(0.16), 0.016, 0.016)
+		tie.rotation.z = side * 0.22
+	TownProps.ball(outfit, Vector3(0, 1.0, 0.355), Vector3(0.08, 0.09, 0.08), color)
+
 static func _add_glasses(head: Node3D, frame_color: Color) -> void:
 	for side in [-1, 1]:
 		var rim := _torus(head, Vector3(side * 0.205, 0.04, -0.435), 0.095, 0.125, frame_color)
@@ -218,9 +251,16 @@ static func _add_glasses(head: Node3D, frame_color: Color) -> void:
 	bridge.rotation.z = PI * 0.5
 
 static func _add_cap(head: Node3D, crown: Color, trim: Color) -> void:
+	# Brim and crown share one colour, so they read as a single molded cap.
 	TownProps.molded_hat(head, Vector3.ZERO, crown, "cap")
-	TownProps.molded_hat(head, Vector3.ZERO, trim, "cap_visor")
-	TownProps.ball(head, Vector3(0, 0.69, 0.01), Vector3.ONE * 0.11, trim)
+	TownProps.molded_hat(head, Vector3.ZERO, crown, "cap_visor")
+	TownProps.ball(head, Vector3(0, 0.70, 0), Vector3(0.12, 0.06, 0.12), trim)
+
+# One wide racing lens in a soft frame, molded to the crown it rests on.
+static func _add_goggles(head: Node3D, frame: Color, strap: Color, lens: Color) -> void:
+	TownProps.cap_strap(head, 0.86, 0.080, strap)
+	TownProps.cap_print(head, "goggle_frame", 0.86, Vector2(0.98, 0.250), -0.02, 0.110, frame, 3.2)
+	TownProps.cap_print(head, "goggle_lens", 0.86, Vector2(0.80, 0.165), 0.04, 0.066, lens, 3.2)
 
 static func _add_beanie(head: Node3D, knit: Color, pom: Color, with_pom: bool = true) -> void:
 	TownProps.molded_hat(head, Vector3.ZERO, knit, "beanie")
@@ -280,6 +320,7 @@ static func upgrade_baked_person_limbs(person: Node3D) -> void:
 	person.set_meta("limbs_upgraded", true)
 	var found_hair_color := Color.TRANSPARENT
 	var has_bun := false
+	var shirt := Color("ecb354")
 	for child in person.get_children():
 		if not child is MeshInstance3D: continue
 		var mat := child.get_active_material(0) as StandardMaterial3D
@@ -296,10 +337,7 @@ static func upgrade_baked_person_limbs(person: Node3D) -> void:
 		elif p.distance_to(Vector3(0, 1.03, 0)) < 0.03:
 			var torso := TownProps.molded_limb(person, Vector3(0, 1.03, 0), 0.45, 0.30, 1.00, mat.albedo_color, 0.145, 0.10, 0.94, 1.04)
 			torso.name = child.name
-			child.queue_free()
-		elif p.distance_to(Vector3(0, 1.09, -0.29)) < 0.04:
-			var placket := TownProps.molded_limb(person, Vector3(0, 1.06, -0.302), 0.024, 0.018, 0.60, mat.albedo_color, 0.016, 0.016)
-			placket.name = child.name
+			shirt = mat.albedo_color
 			child.queue_free()
 		elif p.distance_to(Vector3(0, 2.29, 0.06)) < 0.05:
 			found_hair_color = mat.albedo_color
@@ -323,7 +361,7 @@ static func upgrade_baked_person_limbs(person: Node3D) -> void:
 			var mat := child.get_active_material(0) as StandardMaterial3D
 			if not mat: continue
 			if absf(child.position.y + 0.28) < 0.06:
-				var pin := TownProps.molded_limb(arm, Vector3(-side * 0.055, -0.01, 0), 0.115, 0.125, 0.18, mat.albedo_color, 0.055, 0.055)
+				var pin := TownProps.molded_limb(arm, Vector3(-side * 0.055, -0.065, 0), 0.095, 0.105, 0.18, mat.albedo_color, 0.055, 0.055)
 				pin.rotation.z = PI * 0.5
 				var sleeve := TownProps.molded_limb(arm, Vector3(0, -0.25, 0), 0.135, 0.145, 0.58, mat.albedo_color, 0.10, 0.04, 0.96, 1.0)
 				sleeve.name = child.name
@@ -332,19 +370,16 @@ static func upgrade_baked_person_limbs(person: Node3D) -> void:
 				var hand := TownProps.molded_limb(arm, Vector3(0, -0.58, 0), 0.102, 0.11, 0.18, mat.albedo_color, 0.042, 0.082)
 				hand.name = child.name
 				child.queue_free()
+	var head := person.get_node_or_null("Head") as MeshInstance3D
+	if head == null:
+		for child in person.get_children():
+			if child is MeshInstance3D and child.position.distance_to(ToyFace.HEAD_AT) < 0.02 and child.mesh is SphereMesh: head = child
+	ToyFace.print_on(person, (head.get_active_material(0) as StandardMaterial3D).albedo_color if head else Color("d9a17b"))
+	ToyClothes.print_on(person, shirt)
 	TownProps.soften_toy_shine(person)
 
 static func set_face_reaction(person: Node3D, active: bool, happy: bool = false) -> void:
-	if not is_instance_valid(person): return
-	var details := person.find_child("HeadDetails", true, false)
-	if not details: return
-	var mouth := details.get_node_or_null("MouthOpen")
-	if mouth:
-		mouth.visible = active
-		mouth.scale = Vector3(0.20, 0.11, 0.06) if happy else Vector3(0.14, 0.17, 0.06)
-	var brows := details.get_node_or_null("Eyebrows")
-	if brows:
-		brows.position.y = (0.065 if not happy else 0.045) if active else 0.0
+	if is_instance_valid(person): ToyFace.react(person, active, happy)
 
 # Sculpted toy Pippin (cat): preserves 4 MeshInstance3D paws at y=0.2 for ladder climbing.
 static func upgrade_cat(cat: Node3D) -> void:
@@ -530,8 +565,8 @@ static func build_bird(parent: Node3D, index: int, winter: bool = false) -> Dict
 	var beak := TownProps.cylinder(head, Vector3(0, 0.01, -0.185), 0.036, 0.115, pal.beak, 0.006)
 	beak.rotation.x = -PI * 0.5
 	for side in [-1, 1]:
-		TownProps.ball(head, Vector3(side * 0.082, 0.06, -0.125), Vector3(0.038, 0.042, 0.036), Color("233742"))
-		TownProps.ball(head, Vector3(side * 0.086, 0.072, -0.142), Vector3.ONE * 0.014, Color("fff7e3"))
+		TownProps.ball(head, Vector3(side * 0.076, 0.058, -0.119), Vector3(0.038, 0.042, 0.036), Color("233742"))
+		TownProps.ball(head, Vector3(side * 0.081, 0.070, -0.136), Vector3.ONE * 0.014, Color("fff7e3"))
 	var legs: Array[Node3D] = []
 	for side in [-1, 1]:
 		var leg := Node3D.new()
@@ -555,6 +590,13 @@ static func build_bird(parent: Node3D, index: int, winter: bool = false) -> Dict
 		wings.append(wing)
 	TownProps.soften_toy_shine(bird)
 	return {"node": bird, "body": body, "head": head, "legs": legs, "wings": wings, "feathers": feathers, "phase": index * 0.48, "open": 1.0}
+
+# Folded, the dark tip covers the rear of the wing. Its flight position lies in
+# almost the same surface as a folded wing, which made the two flicker together.
+static func pose_wing_tip(feather: MeshInstance3D, side: float, open: float) -> void:
+	var tip: MeshInstance3D = feather.get_node("WingTip")
+	tip.position = Vector3(side * 0.30, -0.02, 0.20).lerp(Vector3(side * 0.26, 0.02, 0.04), open)
+	tip.scale = Vector3(0.46, 0.74, 0.58).lerp(Vector3(0.46, 0.92, 0.85), open)
 
 # Upgraded chunky wooden/vinyl toy pond duck with tucked wings, upturned tail and crest.
 static func build_duck(parent: Node3D, at: Vector3, index: int) -> Node3D:

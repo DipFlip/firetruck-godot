@@ -24,6 +24,8 @@ func run() -> void:
 		var parts: Array=[]
 		var is_person: bool=str(pair[0]).begins_with("person")
 		for mesh: MeshInstance3D in pair[1].find_children("*","MeshInstance3D",true,false):
+			# Printed faces stay separate, so every person can have their own.
+			if mesh.get_meta("blend_accessory",false): continue
 			var bounds:=mesh.mesh.get_aabb()
 			var pose: Transform3D=pair[1].global_transform.affine_inverse()*mesh.global_transform
 			var centre: Vector3=pose*bounds.get_center()
@@ -33,7 +35,6 @@ func run() -> void:
 			var bone:=0
 			if path.begins_with("ArmLeft/"): bone=1
 			elif path.begins_with("ArmRight/"): bone=2
-			elif path.begins_with("Eyes/"): bone=6
 			elif centre.y>=1.6: bone=3
 			elif centre.y<.75: bone=4 if centre.x<0 else 5
 			for surface in mesh.mesh.get_surface_count():

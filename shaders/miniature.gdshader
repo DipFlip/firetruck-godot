@@ -12,14 +12,20 @@ void fragment() {
  float distance_out = max(focus_top-SCREEN_UV.y,SCREEN_UV.y-focus_bottom);
  float blur = clamp(distance_out/0.26,0.0,1.3)*strength;
  vec2 radius = SCREEN_PIXEL_SIZE*3.6*blur;
- vec3 color = texture(town_image,SCREEN_UV).rgb*0.40;
+ vec3 color = texture(town_image,SCREEN_UV).rgb;
  if (blur > 0.02) {
- color += texture(town_image,SCREEN_UV+vec2(radius.x,radius.y)).rgb*0.15;
- color += texture(town_image,SCREEN_UV+vec2(-radius.x,radius.y)).rgb*0.15;
- color += texture(town_image,SCREEN_UV+vec2(radius.x,-radius.y)).rgb*0.15;
- color += texture(town_image,SCREEN_UV-radius).rgb*0.15;
- } else {
- color /= 0.40;
+ // Two staggered rings around the centre. Four corners alone left visible
+ // double outlines, because nothing filled the gap between the copies.
+ vec2 near = radius*0.75;
+ vec3 inner = texture(town_image,SCREEN_UV+vec2(near.x,0.0)).rgb
+  + texture(town_image,SCREEN_UV-vec2(near.x,0.0)).rgb
+  + texture(town_image,SCREEN_UV+vec2(0.0,near.y)).rgb
+  + texture(town_image,SCREEN_UV-vec2(0.0,near.y)).rgb;
+ vec3 outer = texture(town_image,SCREEN_UV+radius).rgb
+  + texture(town_image,SCREEN_UV-radius).rgb
+  + texture(town_image,SCREEN_UV+vec2(radius.x,-radius.y)).rgb
+  + texture(town_image,SCREEN_UV+vec2(-radius.x,radius.y)).rgb;
+ color = color*0.18 + inner*0.125 + outer*0.08;
  }
  // Very light lens shading, with no raised blacks or white colour wash.
  vec2 edge = (SCREEN_UV-0.5)*2.0;

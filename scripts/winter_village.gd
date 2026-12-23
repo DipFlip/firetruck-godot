@@ -450,7 +450,7 @@ func _build_rink() -> void:
 	var skater_shirts := [Color("d97762"), Color("689fb2"), Color("e2b25a")]
 	var skater_accents := [Color("f3e5c5"), Color("d97762"), Color("5b9682")]
 	for i in 3:
-		var skater := _make_person(RINK_CENTER + Vector3(-hw - 2.2, 0.12, -4.0 + i * 4.0), skater_shirts[i], "winter_skater", skater_accents[i], true)
+		var skater := _make_person(RINK_CENTER + Vector3(-hw - 2.2, 0.185, -4.0 + i * 4.0), skater_shirts[i], "winter_skater", skater_accents[i], true)
 		skater.name = "WinterSkater%d" % i
 		skater.rotation.y = -PI * 0.5
 		skaters.append(skater)
@@ -467,17 +467,36 @@ func _rink_slip_at(p2: Vector2) -> float:
 
 func _build_bonfire() -> void:
 	var pit := TownProps.toy_group(self, BONFIRE_POS, "drop", "WinterBonfire")
-	# Stone fire ring + stacked glowing logs.
-	for i in 10:
-		var a := i * TAU / 10.0
-		TownProps.ball(pit, Vector3(cos(a) * 1.45, 0.25, sin(a) * 1.45), Vector3(0.75, 0.48, 0.65), Color("8e979e"))
-	for i in 4:
-		var log_mesh := TownProps.cylinder(pit, Vector3(0, 0.42, 0), 0.20, 2.2, Color("6e4a35"))
-		log_mesh.rotation = Vector3(0.45, i * PI * 0.5, 0.35)
+	# Field stones of mixed sizes, set by hand rather than spaced like beads.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 26
+	var a := 0.0
+	var n := 0
+	while a < TAU - 0.30:
+		var size := rng.randf_range(0.52, 0.92)
+		var out := 1.46 + rng.randf_range(-0.07, 0.09)
+		a += size * 0.30
+		var stone := TownProps.rock(pit, Vector3(cos(a) * out, size * 0.24, sin(a) * out), Vector3(size, size * rng.randf_range(0.66, 0.86), size * rng.randf_range(0.80, 1.05)), [Color("8e979e"), Color("7d868c"), Color("a19f97")][rng.randi() % 3], n % 5)
+		stone.rotation.y = rng.randf_range(0, TAU)
+		a += size * 0.30 + rng.randf_range(0.01, 0.07)
+		n += 1
+	# Logs lie low, leaning in under the fire: only their cut ends reach out of it.
+	for i in 6:
+		var turn := i * TAU / 6.0 + rng.randf_range(-0.16, 0.16)
+		var thick := rng.randf_range(0.125, 0.165)
+		var way := Vector3(cos(turn), 0, sin(turn))
+		var tail: Vector3 = way * rng.randf_range(0.98, 1.10) + Vector3.UP * (thick + 0.03)
+		var head: Vector3 = way * 0.12 + Vector3.UP * (thick + 0.24)
+		var log_mesh := TownProps.cylinder(pit, (tail + head) * 0.5, thick, tail.distance_to(head), Color("6e4a35"))
+		log_mesh.quaternion = Quaternion(Vector3.UP, (tail - head).normalized())
+		var cut := TownProps.cylinder(pit, tail, thick * 0.80, 0.02, Color("c59a6b"))
+		cut.quaternion = log_mesh.quaternion
 	bonfire_fire = ToyFire.new()
 	bonfire_fire.name = "WinterBonfireFire"
 	bonfire_fire.game = game
 	bonfire_fire.water_required = 1.0 / 0.38
+	bonfire_fire.seat = Vector3(0, 0.26, 0)
+	bonfire_fire.burn_size = Vector3(1.15, 1.35, 1.15)
 	pit.add_child(bonfire_fire)
 
 func _build_owl_rescue() -> void:
@@ -596,7 +615,7 @@ func _build_people() -> void:
 		[Vector3(-12, 0, -16), Color("f2ebd9"), "elsa", Color("d97762"), Color("edc6a5"), Color("583e32")],
 		[Vector3(24, 0, -18), Color("466b56"), "bram", Color("b84b44"), Color("b88160"), Color("b9b7ac")],
 		[Vector3(26, 0, 26), Color("6786a1"), "astrid", Color("d9a34a"), Color("6d4834"), Color("2e2826")],
-		[Vector3(-34, 0, 26), Color("c99247"), "torsten", Color("354c63"), Color("dfac81"), Color("cfa060")],
+		[Vector3(-31.8, 0, 26), Color("c99247"), "torsten", Color("354c63"), Color("dfac81"), Color("cfa060")],
 	]
 	for i in specs.size():
 		var s: Array = specs[i]
@@ -644,8 +663,8 @@ func _build_snowfall() -> void:
 	var flake := SphereMesh.new()
 	flake.radius = 0.10
 	flake.height = 0.20
-	flake.radial_segments = 6
-	flake.rings = 4
+	flake.radial_segments = 10
+	flake.rings = 6
 	var mat_flake := StandardMaterial3D.new()
 	mat_flake.albedo_color = Color(0.97, 0.99, 1.0, 0.85)
 	mat_flake.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -911,7 +930,7 @@ func _update_skaters(dt: float) -> void:
 		if rink_done:
 			# Graceful figure-8 / oval glide across the newly frozen village rink!
 			var phase := animation_clock * (0.62 + i * 0.09) + i * TAU / 3.0
-			var target := RINK_CENTER + Vector3(cos(phase) * (5.6 - i * 0.8), 0.15, sin(phase * (2.0 if i == 1 else 1.0)) * (3.8 - i * 0.4))
+			var target := RINK_CENTER + Vector3(cos(phase) * (5.6 - i * 0.8), 0.20, sin(phase * (2.0 if i == 1 else 1.0)) * (3.8 - i * 0.4))
 			var prev := skater.position
 			skater.position = skater.position.lerp(target, 1.0 - exp(-3.5 * dt))
 			var vel := skater.position - prev
@@ -984,6 +1003,7 @@ func _pose_bird(bird: Dictionary, open: float, flap: float) -> void:
 		var side := -1.0 if i == 0 else 1.0
 		bird.feathers[i].position = Vector3(side * 0.01, -0.02, 0.045).lerp(Vector3(side * 0.20, 0, 0), open)
 		bird.feathers[i].scale = Vector3(0.065, 0.18, 0.31).lerp(Vector3(0.45, 0.05, 0.22), open)
+		ToyModels.pose_wing_tip(bird.feathers[i], side, open)
 		bird.wings[i].rotation.z = -side * sin(flap) * 0.8 * open
 		bird.legs[i].rotation.x = lerpf(0.0, -1.1, open)
 
