@@ -302,6 +302,18 @@ func _setup_light() -> void:
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("eef1f5")
 	env.ambient_light_energy=0.42
+	# Glossy toys reflect a real playroom: windows, shelves and a wooden floor.
+	var room:=PanoramaSkyMaterial.new()
+	room.panorama=preload("res://assets/light/playroom.hdr")
+	env.sky=Sky.new()
+	env.sky.sky_material=room
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+	if not compatibility:
+		# Its daylight also shapes the shadows, levelled to the flat fill above.
+		# Compatibility shifts those colours, so browsers keep the flat fill.
+		room.energy_multiplier=.41
+		env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution=.6
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	env.ssao_enabled=not compatibility
 	env.ssao_radius=1.1
