@@ -7,6 +7,9 @@ uniform vec2 floor_origin = vec2(0.0);
 uniform bool painted = false;
 // Bent arches: fibres follow the curve around this local-space centre (y,z).
 uniform bool bent = false;
+// Grain that climbs a tall piece, and how large it is drawn on big furniture.
+uniform bool upright = false;
+uniform float figure = 1.0;
 uniform vec2 bend_centre = vec2(1.9,0.0);
 uniform bool cut_pool = false;
 uniform bool cut_pond = false;
@@ -30,7 +33,7 @@ void vertex(){
  dimensions=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
  if(INSTANCE_CUSTOM.x>0.0) dimensions=INSTANCE_CUSTOM.xyz;
  else if(rest_dimensions.x>0.0) dimensions=rest_dimensions;
- wood_position=VERTEX*dimensions;
+ wood_position=VERTEX*dimensions*figure;
  piece_seed=INSTANCE_CUSTOM.x>0.0 ? INSTANCE_CUSTOM.w : grain_seed;
 }
 void fragment(){
@@ -61,6 +64,9 @@ void fragment(){
   vec2 radial=wood_position.yz-bend_centre;
   along=atan(radial.x,radial.y)*length(radial);
   across=vec2(wood_position.x,length(radial));
+ }else if(upright){
+  along=wood_position.y;
+  across=wood_position.xz;
  }else if(dimensions.z>dimensions.x){
   along=wood_position.z;
   across=wood_position.xy;

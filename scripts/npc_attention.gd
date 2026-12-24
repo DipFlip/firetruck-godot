@@ -49,11 +49,14 @@ func _process(dt: float) -> void:
 	var actors: Array[Node3D] = game._npc_actors()
 	var selected := -1
 	var nearest := BADGE_RADIUS
-	if actor_index >= 0 and actor_index < actors.size() and actors[actor_index] == actor and not game.npc_attention_text(actor_index).is_empty() and game.npc_in_view(actor) and game.truck.global_position.distance_to(actor.global_position) < BADGE_RADIUS + 1.5:
+	# June waits with her request while the hose is on Biscuit.
+	var washing: bool = game.washing_dog()
+	if actor_index >= 0 and actor_index < actors.size() and actors[actor_index] == actor and not (washing and actor == game.town.people[2]) and not game.npc_attention_text(actor_index).is_empty() and game.npc_in_view(actor) and game.truck.global_position.distance_to(actor.global_position) < BADGE_RADIUS + 1.5:
 		selected = actor_index
 	else:
 		for i in actors.size():
 			if game.npc_attention_text(i).is_empty() or not game.npc_in_view(actors[i]): continue
+			if washing and actors[i] == game.town.people[2]: continue
 			var distance: float = game.truck.global_position.distance_to(actors[i].global_position)
 			if distance < nearest:
 				nearest = distance

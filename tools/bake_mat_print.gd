@@ -1,6 +1,9 @@
 extends SceneTree
 # Offline carpet art and a linear timing map share the actual toy schedules.
 # No per-tree decals, extra live draw calls or per-frame image edits are needed.
+# Run it once with `--rendering-method forward_plus`, which writes Maple Bay, and
+# once with `gl_compatibility`, which writes the other two: Compatibility loses
+# road markings once the town is squashed flat.
 var game: Node3D
 func _initialize() -> void: call_deferred("run")
 
@@ -78,6 +81,30 @@ func bake(is_race: bool) -> void:
 	for record in records: record.node.hide()
 	await capture("res://assets/scenery/"+world+"_mat_clean.png")
 
+# The snow map unrolls complete, so it needs neither a timing map nor a clean print.
+func bake_winter() -> void:
+	game.travel.start_world(2)
+	game.travel._update_transition(3.0)
+	await process_frame
+	game.travel.finish()
+	var winter: Node3D=game.travel.winter
+	for node in winter.get_children():
+		if node.get_meta("room_backdrop",false) or node is GPUParticles3D: node.hide()
+	excluded()
+	for title in ["ChimneySmoke","WinterPlayroomFloor","MapleBaySign"]:
+		var node:=winter.find_child(title,true,false)
+		if node: node.hide()
+	game.truck.hide()
+	game.hud.hide()
+	game.marker.hide()
+	game.miniature.hide()
+	game.camera.position=winter.global_position+Vector3(0,200,0)
+	game.camera.look_at(winter.global_position,Vector3(0,0,-1))
+	game.camera.size=160
+	game.camera.far=450
+	game.camera.v_offset=0
+	await capture("res://assets/scenery/winter_mat.png")
+
 func run() -> void:
 	root.size=Vector2i(1024,1024)
 	game=load("res://scenes/main.tscn").instantiate()
@@ -98,7 +125,11 @@ func run() -> void:
 	game.camera.look_at(Vector3.ZERO,Vector3(0,0,-1))
 	game.camera.size=160
 	game.camera.far=450
-	await bake(false)
+	var desktop: bool=RenderingServer.get_current_rendering_method()!="gl_compatibility"
+	if desktop:
+		await bake(false)
+		finish()
+		return
 	game.intro.finish()
 	game.travel.set_world_visible(false)
 	game.travel.in_race=true
@@ -112,6 +143,10 @@ func run() -> void:
 	game.camera.size=160
 	await bake(true)
 	game.travel.finish_assembly()
+	await bake_winter()
+	finish()
+
+func finish() -> void:
 	for player in [game.audio,game.music,game.water_audio]:
 		player.stop()
 		player.stream=null

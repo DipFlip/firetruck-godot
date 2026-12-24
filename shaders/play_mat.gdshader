@@ -15,11 +15,9 @@ uniform sampler2D winter_print : source_color, filter_linear_mipmap, repeat_disa
 uniform bool has_winter_print = false;
 uniform sampler2D maple_clean : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D race_clean : source_color, filter_linear_mipmap, repeat_disable;
-uniform sampler2D winter_clean : source_color, filter_linear_mipmap, repeat_disable;
 // Linear data: R/G are the local replacement interval, B is coverage.
 uniform sampler2D maple_arrival : filter_linear, repeat_disable;
 uniform sampler2D race_arrival : filter_linear, repeat_disable;
-uniform sampler2D winter_arrival : filter_linear, repeat_disable;
 uniform float arrival_progress = -1.0;
 varying vec2 printed;
 varying float backing;
@@ -75,6 +73,7 @@ void vertex() {
   NORMAL=normalize(dx*NORMAL.x+cloth_normal*NORMAL.y+dz*NORMAL.z);
  }
 }
+#include "res://shaders/toy_snow.gdshaderinc"
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) { vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
  void fragment() {
@@ -89,10 +88,10 @@ float noise(vec2 p) { vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(
    }
   } else if(race) ink=texture(race_print,(p+vec2(80.0))/160.0).rgb;
   else ink=texture(maple_print,(p+vec2(80.0))/160.0).rgb;
-  if(arrival_progress>=0.0 && (!winter || has_winter_print)) {
+  if(arrival_progress>=0.0 && !winter) {
    vec2 uv=(p+vec2(80.0))/160.0;
-   vec3 timing=winter ? texture(winter_arrival,uv).rgb : race ? texture(race_arrival,uv).rgb : texture(maple_arrival,uv).rgb;
-   vec3 ground=winter ? texture(winter_clean,uv).rgb : race ? texture(race_clean,uv).rgb : texture(maple_clean,uv).rgb;
+   vec3 timing=race ? texture(race_arrival,uv).rgb : texture(maple_arrival,uv).rgb;
+   vec3 ground=race ? texture(race_clean,uv).rgb : texture(maple_clean,uv).rgb;
    float replacement=smoothstep(timing.r,max(timing.r+.003,timing.g),arrival_progress)*timing.b;
    ink=mix(ink,ground,replacement);
   }
@@ -122,7 +121,13 @@ float noise(vec2 p) { vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(
   float mod_scale=winter ? .45 : 1.0;
   ink*=1.0+(weave*.13+nap*.16+patch*.08+grain*.05+wide*.0225)*mod_scale;
   NORMAL_MAP=vec3(.5+filtered.x*.05,.5+filtered.y*.05,1.0);
-  SPECULAR=winter ? .24 : .12;
+  SPECULAR=.12;
+  if(winter) {
+   // Snow has no weave. Match the banks that rise out of it exactly.
+   ink=snow_colour((MODEL_MATRIX*vec4(p.x,0.0,p.y,1.0)).xz,.55);
+   vec2 slope=snow_slope(p);
+   NORMAL_MAP=vec3(.5+slope.x*.25,.5+slope.y*.25,1.0);
+  }
  }
  // The print already contains the offline scene's lighting. Retain a little
  // cloth lighting during the toss without lighting the photograph twice.
@@ -139,7 +144,7 @@ float noise(vec2 p) { vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(
   ink=mix(ink,winter ? vec3(.75,.90,.97) : vec3(.91,.66,.45),smoothstep(.6,.9,seam)*.28);
   NORMAL_MAP=vec3(.5+filtered.x*.1,.5+filtered.y*.1,1.0);
  }
- vec3 fabric=ink*(.975+.025*weave);
+ vec3 fabric=ink*(.975+(winter ? .025 : .025*weave));
  float print_light=printed_toys && backing<.5 ? mix(.15,.65,roll) : 1.0;
  ALBEDO=fabric*print_light;
  EMISSION=printed_toys && backing<.5 ? fabric*(1.0-print_light) : vec3(0.0);

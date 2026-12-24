@@ -67,6 +67,7 @@ func _ready() -> void:
 	water.scale=Vector3(8.76,.035,4.76)
 	var material:=ShaderMaterial.new()
 	material.shader=preload("res://shaders/basin_water.gdshader")
+	material.set_shader_parameter("basin",Vector2(8.76,4.76))
 	water.material_override=material
 	set_fill(0)
 

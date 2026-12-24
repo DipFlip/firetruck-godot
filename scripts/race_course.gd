@@ -58,10 +58,35 @@ static func gate_direction(index: int) -> Vector2:
 	var tangent:=path[i+1]-path[i-1]
 	return Vector2(tangent.x,tangent.z).normalized()
 
+# The road is made of hundreds of short pieces. Each part of the mat remembers
+# the few that can be nearest to it, worked out the first time it is asked for.
+const CELL:=8.0
+static var nearby: Dictionary={}
+static func pieces_near(point: Vector2) -> PackedInt32Array:
+	var cell:=Vector2i((point/CELL).floor())
+	if nearby.has(cell): return nearby[cell]
+	var path:=points()
+	var middle:=(Vector2(cell)+Vector2.ONE*.5)*CELL
+	var flat:=INF
+	var bridge:=INF
+	var far:=PackedFloat32Array()
+	far.resize(path.size()-1)
+	for i in path.size()-1:
+		far[i]=middle.distance_to(Geometry2D.get_closest_point_to_segment(middle,Vector2(path[i].x,path[i].z),Vector2(path[i+1].x,path[i+1].z)))
+		if i>=16*STEPS and i<22*STEPS: bridge=minf(bridge,far[i])
+		else: flat=minf(flat,far[i])
+	# From anywhere in the cell the nearest piece is at most this much farther.
+	var spare:=CELL*1.4143
+	var found:=PackedInt32Array()
+	for i in far.size():
+		if far[i]<=(bridge if i>=16*STEPS and i<22*STEPS else flat)+spare: found.append(i)
+	nearby[cell]=found
+	return found
+
 static func distance_to_track(point: Vector2) -> float:
 	var path:=points()
 	var closest:=INF
-	for i in path.size()-1:
+	for i in pieces_near(point):
 		var a:=Vector2(path[i].x,path[i].z)
 		var b:=Vector2(path[i+1].x,path[i+1].z)
 		var t:=clampf((point-a).dot(b-a)/maxf(.001,a.distance_squared_to(b)),0,1)
@@ -128,7 +153,7 @@ static func surface_at(at: Vector3) -> Dictionary:
 	var closest_bridge:=INF
 	var bridge_height:=0.0
 	var bridge_gradient:=Vector2.ZERO
-	for i in path.size()-1:
+	for i in pieces_near(point):
 		var a:=Vector2(path[i].x,path[i].z)
 		var delta:=Vector2(path[i+1].x,path[i+1].z)-a
 		var t:=clampf((point-a).dot(delta)/maxf(.00001,delta.length_squared()),0,1)

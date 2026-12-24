@@ -36,8 +36,10 @@ func run() -> void:
 	check(game.hud.water_entrance_scale==0,"A new scene resets the shared meter entrance")
 	game.travel._update_transition(game.travel.duration-.7)
 	game.hud._update_water_entrance(0)
-	check(game.travel.assembly.is_empty() and absf(game.camera.far-500)<.01 and game.hud.water_entrance_scale>0 and game.hud.water_entrance_scale<1,"Motorway's full intro also prepares lighting and scales in its meter")
-	game.travel._update_transition(.24)
+	var meter_growing: bool=game.travel.assembly.is_empty() and game.hud.water_entrance_scale>0 and game.hud.water_entrance_scale<1
+	game.travel._update_transition(.12)
+	check(meter_growing and absf(game.camera.far-500)<.01,"Motorway's full intro also prepares lighting and scales in its meter")
+	game.travel._update_transition(.12)
 	game.hud._update_water_entrance(0)
 	check(game.hud.water_entrance_scale>1,"Motorway uses the same bounce easing")
 	game.travel._update_transition(.459)

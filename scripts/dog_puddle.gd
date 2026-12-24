@@ -41,7 +41,7 @@ func _ready() -> void:
 func water_hit(point: Vector3, amount: float) -> bool:
 	var delta:=point-global_position
 	if clean>=1 or point.y>.8 or pow(delta.x/2,2)+pow(delta.z/1.65,2)>1: return false
-	clean=minf(1,clean+amount*.8)
+	clean=minf(1,clean+amount*1.6)
 	return true
 
 func _process(dt: float) -> void:

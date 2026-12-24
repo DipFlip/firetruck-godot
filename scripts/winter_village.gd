@@ -99,7 +99,7 @@ func _ready() -> void:
 		func(p2: Vector2) -> float: return _rink_slip_at(p2)
 	)
 
-	_build_roads()
+	WinterScenery.roads(self)
 	_build_boundary()
 	_build_village()
 	_build_rink()
@@ -113,41 +113,6 @@ func _ready() -> void:
 
 	hide()
 	process_mode = Node.PROCESS_MODE_DISABLED
-
-func _build_roads() -> void:
-	var roads := Node3D.new()
-	roads.name = "WinterRoads"
-	add_child(roads)
-	var asphalt := ShaderMaterial.new()
-	asphalt.shader = preload("res://shaders/ground.gdshader")
-	asphalt.set_shader_parameter("base_color", Color("6e818c"))
-	asphalt.set_shader_parameter("grain_scale", 18.0)
-	asphalt.set_shader_parameter("variation", 0.06)
-
-	var segments := [
-		[Vector3(-12, 0.032, 0), Vector3(136, 0.05, 8.8)],      # West entry -> village centre -> east plaza
-		[Vector3(8, 0.032, 0), Vector3(8.4, 0.05, 76)],         # Central north-south road
-		[Vector3(-42, 0.032, 0), Vector3(8.0, 0.05, 72)],       # West loop road
-		[Vector3(38, 0.032, 0), Vector3(8.0, 0.05, 68)],        # East lodge & pine grove road
-		[Vector3(-2, 0.032, -34), Vector3(88, 0.05, 7.6)],      # North lane (rink <-> cocoa lodge)
-		[Vector3(-2, 0.032, 34), Vector3(88, 0.05, 7.6)],       # South lane (sled corridor <-> owl pine)
-	]
-	for seg in segments:
-		var slab := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3.ONE
-		slab.mesh = box
-		slab.position = seg[0]
-		slab.scale = seg[1]
-		slab.material_override = asphalt
-		slab.set_meta("assembly_group", 2)
-		roads.add_child(slab)
-	# Crisp white-cream lane dashes along the west entry road.
-	for x in range(-76, 48, 5):
-		if absf(x - 8) < 6 or absf(x + 42) < 6 or absf(x - 38) < 6: continue
-		var dash := TownProps.box(roads, Vector3(x, 0.062, 0), Vector3(1.6, 0.018, 0.14), Color("eaf3f7"))
-		dash.set_meta("batch_static", true)
-	TownProps.batch_decorations(roads)
 
 func _build_boundary() -> void:
 	var blocks := Node3D.new()
@@ -218,38 +183,54 @@ func _build_village() -> void:
 		[Vector3(-14, 0, 56), Color("76a3a1"), "SOUTH CABIN"],
 		[Vector3(20, 0, -54), Color("dd987d"), "NORTH CABIN"],
 	]
-	for spec in buildings:
-		_snow_house(scenery, spec[0], spec[1], spec[2])
-
-	# Cozy cocoa stand next to the bonfire plaza.
-	_cocoa_stand(scenery, Vector3(49, 0, -20))
+	for i in buildings.size(): WinterScenery.house(scenery, buildings[i][0], buildings[i][1], buildings[i][2], i)
+	WinterScenery.snow_banks(self, buildings)
+	WinterScenery.kiosk(scenery)
+	WinterScenery.stall(scenery, WinterScenery.STALLS[0], Color("c4574a"), false)
+	WinterScenery.stall(scenery, WinterScenery.STALLS[1], Color("4a86a6"), true)
+	WinterScenery.village_tree(scenery)
+	WinterScenery.well(scenery)
+	WinterScenery.pond(scenery)
+	WinterScenery.fort(scenery)
+	WinterScenery.hills(scenery)
+	WinterScenery.footprints(self)
+	var vents: Array = [[WinterScenery.COCOA_KIOSK + Vector3(-0.2, 4.7, 0.1), 0.34, 1.7]]
+	for spec in buildings: vents.append([spec[0] + Vector3(2.6, 7.2, -1.3), 1.30, 4.4])
+	WinterScenery.smoke(self, vents)
 
 	# Snow-dusted wooden benches around the village square & rink.
 	for spec in [
-		[Vector3(-12, 0, -24), PI * 0.5],
+		[Vector3(-16.4, 0, -15.4), PI + 0.2],
 		[Vector3(22, 0, -10), 0.0],
 		[Vector3(-8, 0, 12), PI],
 	]:
 		var parts := TownProps.bench(scenery, spec[0], float(spec[1]))
+		var seat := TownProps.box(scenery, spec[0] + Vector3(0, 0.80, 0), Vector3(2.7, 0.15, 0.60), WinterScenery.SNOW)
+		seat.rotation.y = float(spec[1])
+		parts.append(seat)
 		var bench_prop := BreakableProp.from_parts(self, game, "bench", to_global(spec[0]), parts, Vector3(2.9, 1.3, 0.9), Vector3.UP * 0.65, 1.5)
 		props.append(bench_prop)
 
 	# Warm golden winter streetlamps (breakable props).
 	for p in [Vector3(-56, 0, -7), Vector3(-28, 0, -7), Vector3(-2, 0, -7), Vector3(24, 0, -7), Vector3(-2, 0, 26), Vector3(24, 0, 26), Vector3(-34, 0, 26)]:
-		var lamp := Node3D.new()
-		lamp.set_meta("toy_arrival", "drop")
-		lamp.position = p
-		scenery.add_child(lamp)
-		TownProps.cylinder(lamp, Vector3.UP * 2.1, 0.08, 4.2, Color("3c525e"))
-		TownProps.box(lamp, Vector3(0, 4.15, 0), Vector3(0.75, 0.24, 0.65), Color("ffebb3"))
-		TownProps.ball(lamp, Vector3(0, 4.35, 0), Vector3(0.72, 0.16, 0.62), Color("f2f7fa"))
+		var lamp := TownProps.street_lamp(scenery, p, true)
 		props.append(BreakableProp.from_parts(self, game, "lamp", to_global(p), [lamp], Vector3(0.8, 4.4, 0.8), Vector3.UP * 2.2, 0.55))
+
+	for spec in [
+		[Vector3(-46.9, 0, -24.4), PI * 0.5, Color("c95b4a")],
+		[Vector3(-46.9, 0, 25.6), PI * 0.5, Color("4f8fae")],
+		[Vector3(43.0, 0, 21.6), -PI * 0.5, Color("5c9b79")],
+		[Vector3(22.2, 0, -39.0), 0.0, Color("e0a848")],
+		[Vector3(43.6, 0, -37.0), -PI * 0.5, Color("4f8fae")],
+	]:
+		var box := WinterScenery.mailbox(scenery, spec[0], spec[1], spec[2])
+		props.append(BreakableProp.from_parts(self, game, "fence", to_global(spec[0]), [box], Vector3(0.6, 1.5, 0.8), Vector3.UP * 0.75, 0.5))
 
 	# Cheerful breakable snowmen scattered in yards!
 	for spec in [
 		[Vector3(-52, 0, -14), Color("d46454")],
 		[Vector3(-10, 0, -40), Color("5898a8")],
-		[Vector3(24, 0, 12), Color("e2a64f")],
+		[Vector3(30.4, 0, 9.4), Color("e2a64f")],
 		[Vector3(-50, 0, 38), Color("b86e8a")],
 		[Vector3(52, 0, 34), Color("5a9478")],
 	]:
@@ -261,6 +242,9 @@ func _build_village() -> void:
 		[Vector3(-64, 0, -20), 0.0],
 		[Vector3(62, 0, -6), PI * 0.5],
 		[Vector3(-28, 0, 56), 0.0],
+		[Vector3(57, 0, 23.5), 0.0],
+		[Vector3(-63, 0, 29.5), 0.0],
+		[Vector3(46, 0, -53), 0.0],
 	]:
 		var fence := _build_snow_fence(scenery, spec[0], float(spec[1]))
 		props.append(BreakableProp.from_parts(self, game, "snow_fence", to_global(spec[0]), [fence], Vector3(6.6, 1.3, 0.5), Vector3.UP * 0.65, 1.8))
@@ -283,6 +267,11 @@ func _build_village() -> void:
 		if p.distance_to(OWL_TREE) < 11.0: continue
 		if p.distance_to(SLED_START) < 11.0 or p.distance_to(SLED_GOAL) < 11.0: continue
 		var clear := true
+		for spot in [WinterScenery.POND, WinterScenery.WELL, WinterScenery.FORT, WinterScenery.VILLAGE_TREE, WinterScenery.COCOA_KIOSK, WinterScenery.STALLS[0], WinterScenery.STALLS[1], Vector3(-63, 0, 8)]:
+			if p.distance_to(spot) < 8.5: clear = false
+		for hill in WinterScenery.HILLS:
+			if p.distance_to(Vector3(hill.x, 0, hill.z)) < hill.y * 0.85: clear = false
+		if WinterScenery.path_distance(Vector2(p.x, p.z)) < 2.2: clear = false
 		for b in buildings:
 			if p.distance_to(b[0]) < 12.0: clear = false; break
 		if not clear: continue
@@ -291,68 +280,21 @@ func _build_village() -> void:
 		if not clear: continue
 		planted.append(p)
 		var size := rng.randf_range(0.95, 1.45)
-		var pine := _build_pine_tree(scenery, p, size)
+		var pine := WinterScenery.pine(scenery, p, size, planted.size())
 		props.append(BreakableProp.tree_from_parts(self, game, to_global(p), [pine], size))
 
 	# Festive winter bunting over the rink and cocoa plaza.
 	ToyBunting.build(scenery, RINK_CENTER + Vector3(-9.5, 0, -7.8), RINK_CENTER + Vector3(9.5, 0, -7.8))
 	ToyBunting.build(scenery, Vector3(26, 0, -34), Vector3(46, 0, -34))
 
-	# West exit signpost pointing back to Maple Bay!
-	var sign_root := TownProps.toy_group(scenery, Vector3(-68, 0, -7.5), "drop", "MapleSignpost")
-	TownProps.cylinder(sign_root, Vector3.UP * 1.4, 0.13, 2.8, Color("8a684b"))
-	TownProps.box(sign_root, Vector3(0, 2.45, 0), Vector3(3.4, 0.72, 0.18), Color("4f7c91"))
-	var sign_txt := TownProps.label(sign_root, Vector3(0, 2.45, 0.12), "← MAPLE BAY", 22)
-	sign_txt.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	sign_txt.pixel_size = 0.018
-
-func _snow_house(parent: Node3D, pos: Vector3, color: Color, title: String) -> void:
-	TownProps.house(parent, pos, color, title, 5.0)
-	var cap := TownProps.toy_group(parent, pos, "grow", "SnowRoofCap")
-	# Crisp snow blanket resting along the gable ridge.
-	var roof_a := TownProps.box(cap, Vector3(0, 4.95, -1.25), Vector3(8.5, 0.36, 3.6), Color("f1f6fa"))
-	roof_a.rotation.x = -0.34
-	var roof_b := TownProps.box(cap, Vector3(0, 4.95, 1.25), Vector3(8.5, 0.36, 3.6), Color("f1f6fa"))
-	roof_b.rotation.x = 0.34
-	TownProps.box(cap, Vector3(0, 5.52, 0), Vector3(8.55, 0.28, 0.65), Color("f7fbfe"))
-
-func _cocoa_stand(parent: Node3D, at: Vector3) -> void:
-	var stand := TownProps.toy_group(parent, at, "grow", "CocoaStand")
-	TownProps.box(stand, Vector3(0, 1.3, 0), Vector3(6.4, 2.6, 4.6), Color("9d6b4e"), true)
-	TownProps.box(stand, Vector3(0, 3.4, 0), Vector3(7.4, 0.42, 6.0), Color("c45e4c"))
-	TownProps.box(stand, Vector3(0, 3.72, 0), Vector3(7.45, 0.28, 6.05), Color("f2f7fb"))
-	TownProps.box(stand, Vector3(-3.3, 1.75, 0), Vector3(1.1, 0.22, 4.8), Color("ebd8b4"))
-	for z in [-1.2, 0.0, 1.2]:
-		TownProps.cylinder(stand, Vector3(-3.3, 2.05, z), 0.16, 0.34, Color("d46b57"))
-		TownProps.ball(stand, Vector3(-3.3, 2.26, z), Vector3(0.26, 0.12, 0.26), Color("f8f2e4"))
-	var sign := TownProps.label(stand, Vector3(-3.3, 3.05, 0), "HOT COCOA", 22)
-	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	sign.rotation.y = -PI * 0.5
-	sign.pixel_size = 0.016
-
-func _build_pine_tree(parent: Node3D, pos: Vector3, size: float) -> Node3D:
-	var root := Node3D.new()
-	root.name = "WinterPine"
-	root.set_meta("toy_kind", "GardenTree")
-	root.set_meta("toy_arrival", "drop")
-	parent.add_child(root)
-	root.position = pos
-	var art := Node3D.new()
-	art.scale = Vector3.ONE * size
-	root.add_child(art)
-	TownProps.cylinder(art, Vector3(0, 1.0, 0), 0.26, 2.0, Color("7d5a42"), 0.20)
-	var tiers := [
-		[Vector3(0, 2.35, 0), 1.65, 1.8, Color("417464")],
-		[Vector3(0, 3.55, 0), 1.30, 1.6, Color("4b8270")],
-		[Vector3(0, 4.65, 0), 0.90, 1.4, Color("56907d")],
-	]
-	for t in tiers:
-		TownProps.cylinder(art, t[0], t[1], t[2], t[3], 0.08)
-		# Crisp frosted snow rim on each pine tier!
-		TownProps.cylinder(art, t[0] + Vector3(0, t[2] * 0.18, 0), t[1] * 0.72, t[2] * 0.56, Color("eef5f9"), 0.06)
-	TownProps.soften_toy_shine(art)
-	TownProps.collider(root, Vector3(0, 1.25, 0), Vector3(0.48, 2.5, 0.48) * size)
-	return root
+	WinterScenery.home_sign(scenery, Vector3(-63.2, 0, -7.6))
+	var apart: Array[Node3D] = []
+	for part in scenery.get_children():
+		if part.name.begins_with("Bunting") or part.name.begins_with("SnowHill"): apart.append(part)
+		# The house models come again and again; joining each copy would only
+		# make the download larger.
+		elif part.get_child_count() > 0 and part.get_child(0).scene_file_path.ends_with(".glb"): apart.append(part)
+	TownProps.merge_fixed_geometry(scenery, apart, "winter_buildings")
 
 func _build_snowman(parent: Node3D, pos: Vector3, scarf_col: Color) -> Node3D:
 	var man := TownProps.toy_group(parent, pos, "drop", "Snowman")
@@ -396,7 +338,10 @@ func _build_rink() -> void:
 	var hh := RINK_SIZE.y * 0.5
 
 	# Snow-packed base bed.
-	TownProps.box(rink, Vector3(0, 0.025, 0), Vector3(RINK_SIZE.x, 0.04, RINK_SIZE.y), Color("dde8ef"))
+	TownProps.box(rink, Vector3(0, 0.025, 0), Vector3(RINK_SIZE.x, 0.04, RINK_SIZE.y), Color("a9c3d4"))
+	# The painted markings wait under whatever ice is sprayed over them.
+	for x in [-5.2, 0.0, 5.2]: TownProps.box(rink, Vector3(x, 0.044, 0), Vector3(0.22, 0.012, RINK_SIZE.y - 0.6), Color("c9685c") if x == 0.0 else Color("5c93b5"))
+	ToyModels._torus(rink, Vector3(0, 0.044, 0), 1.85, 2.05, Color("5c93b5")).scale.y = 0.08
 	# Low wooden dasher boards with an open drive-in entrance on the east side!
 	var board_col := Color("d6b286")
 	var trim_col := Color("4f89a3")
@@ -500,7 +445,7 @@ func _build_bonfire() -> void:
 	pit.add_child(bonfire_fire)
 
 func _build_owl_rescue() -> void:
-	var pine := _build_pine_tree(self, OWL_TREE, 1.30)
+	var pine := WinterScenery.pine(self, OWL_TREE, 1.30, 2)
 	owl_tree_prop = BreakableProp.tree_from_parts(self, game, to_global(OWL_TREE), [pine], 1.30)
 	owl_tree_prop.locked = true
 	props.append(owl_tree_prop)

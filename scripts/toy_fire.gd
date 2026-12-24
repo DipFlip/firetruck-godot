@@ -14,6 +14,7 @@ var embers: Array[MeshInstance3D]=[]
 var sparks: Array[Dictionary]=[]
 var spark_rng:=RandomNumberGenerator.new()
 static var spark_quads: Array[Mesh]=[]
+static var hull_mesh: Mesh
 var steam_pool: Array[MeshInstance3D]=[]
 var steam: Array[Dictionary]=[]
 var fire_light: OmniLight3D
@@ -62,26 +63,57 @@ func _ready() -> void:
 func _fire_body() -> MeshInstance3D:
 	var body:=MeshInstance3D.new()
 	body.name="FireBody"
-	var bounds:=BoxMesh.new()
-	bounds.size=Vector3(2.0,3.1,2.0)
-	# The shader works from the fire's foot, so the box reaches up from there.
-	var mesh:=ArrayMesh.new()
-	var arrays:=bounds.get_mesh_arrays()
-	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-	for i in vertices.size(): vertices[i].y+=1.45
-	arrays[Mesh.ARRAY_VERTEX]=vertices
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	body.mesh=mesh
+	body.mesh=_hull()
 	var paint:=ShaderMaterial.new()
 	paint.shader=preload("res://shaders/flame.gdshader")
 	# Smoke and steam drift in front of the fire, never behind it.
 	paint.render_priority=-1
 	body.material_override=paint
+	_shape_flames(paint)
 	body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(body)
 	body.position=seat
 	body.scale=burn_size
 	return body
+
+# The shader looks for the fire behind every pixel of this shape, so it hugs the
+# flames instead of boxing them in.
+static func _hull() -> Mesh:
+	if hull_mesh: return hull_mesh
+	var outline: Array[Vector2]=[Vector2(0,-.10),Vector2(.86,-.10),Vector2(1.0,.30),Vector2(1.0,1.15),Vector2(.74,2.10),Vector2(.52,3.0),Vector2(0,3.0)]
+	var tool:=SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in outline.size()-1:
+		for i in 14:
+			var ring: Array[Vector3]=[]
+			for step in [Vector2i(r,i),Vector2i(r,i+1),Vector2i(r+1,i),Vector2i(r+1,i+1)]:
+				var a: float=step.y*TAU/14
+				ring.append(Vector3(cos(a)*outline[step.x].x,outline[step.x].y,sin(a)*outline[step.x].x))
+			if outline[r].x>0: for k in [0,1,2]: tool.add_vertex(ring[k])
+			if outline[r+1].x>0: for k in [1,3,2]: tool.add_vertex(ring[k])
+	tool.generate_normals()
+	hull_mesh=tool.commit()
+	return hull_mesh
+
+# The body, five tongues around it, and five pieces that stretch out of the top,
+# pinch off and shrink away as they rise.
+func _shape_flames(paint: ShaderMaterial) -> void:
+	var feet:=PackedVector4Array([Vector4(0,-.30,0,1.98+.16*sin(time*5.1))])
+	var moods:=PackedVector4Array([Vector4(.34,0,time*4.3,time*3.6)])
+	for n in 5:
+		var a:=n*1.2566+.35
+		feet.append(Vector4(cos(a)*.40,-.24,sin(a)*.40,1.26+.26*sin(n*2.3)+.24*sin(time*(4.4+n*.37)+n*1.9)))
+		moods.append(Vector4(.25,0,time*4.3+(n+1)*2.4,time*3.6+(n+1)*3.1))
+	for n in 5:
+		var t:=fposmod(time*.62+n*.2+.07*sin(n*5.0),1.0)
+		var a:=n*2.4+.8
+		var grow:=smoothstep(0.0,.30,t)
+		var fade:=1-smoothstep(.45,1.0,t)
+		var out:=.27*(1-t*.55)
+		feet.append(Vector4(cos(a)*out,.45+1.90*t,sin(a)*out,(.30+.42*fade)*(.4+.6*grow)))
+		moods.append(Vector4(.23*grow*fade,.02*(1-grow*fade),time*4.3+(n+7)*2.4,time*3.6+(n+7)*3.1))
+	paint.set_shader_parameter("feet",feet)
+	paint.set_shader_parameter("moods",moods)
 
 func _puff(shader: Shader) -> MeshInstance3D:
 	var puff:=MeshInstance3D.new()
@@ -149,11 +181,12 @@ func _process(dt: float) -> void:
 	if game.paused or game.loading or (game.travel and game.travel.active): return
 	time+=dt
 	feedback=maxf(0,feedback-dt*2.2)
+	var seen:=TownProps.near_view(game.camera,global_position,14)
 	for flame in flames:
 		flame.visible=intensity>0
 		var paint: ShaderMaterial=flame.material_override
-		# The game's own clock drives the shader, so pausing holds the fire still.
-		paint.set_shader_parameter("clock",time)
+		# The game's own clock shapes the flames, so pausing holds them still.
+		if seen: _shape_flames(paint)
 		paint.set_shader_parameter("power",intensity)
 		paint.set_shader_parameter("cooling",feedback)
 	steam_clock-=dt
@@ -175,7 +208,7 @@ func _process(dt: float) -> void:
 		if puff.life<=0: puff.mesh.hide(); steam.remove_at(i)
 	fire_light.light_energy=(.5+sin(time*14)*.1)*intensity
 	# A fire burning across town keeps its smoke and sparks where they were.
-	if intensity>0 and not TownProps.near_view(game.camera,global_position,14): return
+	if intensity>0 and not seen: return
 	# Smoke gathers above the body, so it never greys out the flames.
 	var smoke_foot:=seat.y+burn_size.y*1.5
 	for i in smoke.size():

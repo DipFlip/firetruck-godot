@@ -32,14 +32,16 @@ func _ready() -> void:
 	for x in [-7,7,29,-29]:
 		for z in [-28,10,29]:
 			var p:=Vector3(x,0,z)
-			var lamp:=add_prop("lamp",p,_parts(game.town,p+Vector3.UP*2.1,Vector3(.8,2.2,.8)),Vector3(.18,4.2,.18),Vector3.UP*2.1,.18)
+			# The editable town still holds the plain prototype lamps.
+			for part in _parts(game.town,p+Vector3.UP*2.1,Vector3(.8,2.2,.8)): part.free()
+			var lamp:=add_prop("lamp",p,[TownProps.street_lamp(self,p)],Vector3(.18,4.2,.18),Vector3.UP*2.1,.18)
 			# The lantern is wider than the pole; give it its own shape so a
 			# toppled lamp lies on top of the street rather than through it.
 			var head:=CollisionShape3D.new()
 			var head_box:=BoxShape3D.new()
-			head_box.size=Vector3(.7,.2,.6)
+			head_box.size=Vector3(.62,.8,.62)
 			head.shape=head_box
-			head.position=Vector3.UP*4.1
+			head.position=Vector3.UP*3.95
 			lamp.add_child(head)
 	for p in TownLayout.OLD_BENCHES:
 		for part in _parts(game.town,p+Vector3.UP*.7,Vector3(1.45,.65,.5)): part.free()

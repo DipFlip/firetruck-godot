@@ -28,6 +28,7 @@ var previous:=Vector2.ZERO
 var billboard: Label3D
 var timer_label: Label
 var checkpoint_flag: Node3D
+var limit: RaceLimit
 var jobs: Array[Dictionary]=[]
 var hydrant: BreakableProp
 var status_clock:=0.0
@@ -118,6 +119,8 @@ func _ready() -> void:
 	var dirt:=TownProps.box(self,Vector3(43,1.8,50.97),Vector3(5.6,1.8,.03),Color("8d765d"))
 	jobs.append({"title":"Wash the dusty camper","point":Vector3(43,1.8,51),"radius":3.8,"progress":0.0,"mesh":dirt,"done":false})
 	_make_hydrant(HYDRANT_POINT)
+	limit=RaceLimit.new(self)
+	add_child(limit)
 	checkpoint_flag=Node3D.new()
 	add_child(checkpoint_flag)
 	checkpoint_flag.hide()
@@ -243,9 +246,12 @@ func _physics_process(dt: float) -> void:
 	challenge.update(dt)
 	if challenge.controls_locked():
 		timer_label.hide()
+		limit.update(INF,dt)
 		return
 	var p:=Vector2(game.truck.global_position.x-ORIGIN.x,game.truck.global_position.z)
-	if running and track_distance(p)>LAP_LIMIT:
+	var room:=LAP_LIMIT-track_distance(p) if running or limit.visible else INF
+	limit.update(room,dt)
+	if running and room<0:
 		if challenge.active: challenge.left_course()
 		running=false
 		checkpoint=0

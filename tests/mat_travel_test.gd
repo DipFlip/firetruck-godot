@@ -73,7 +73,7 @@ func run() -> void:
 	check(game.hose_volume<.001 and (game.water_audio==null or game.water_audio.volume_db< -80),"The water loop softly fades to silence during the town transition")
 	travel._update_transition(3)
 	check(travel.in_race and travel.swapped and not travel.assembly.is_empty(),"The rolled town is exchanged for the unrolling square race mat")
-	travel._update_transition(23.499/PlayMatTravel.INTRO_PACE+PlayMatTravel.DEPARTURE_LEAD-travel.clock)
+	travel._update_transition(23.499/PlayMatTravel.RACE_INTRO_PACE+PlayMatTravel.DEPARTURE_LEAD-travel.clock)
 	var before_entry: Vector3=game.camera.position
 	var entry_lens: float=game.camera.size
 	travel._update_transition(.001)

@@ -6,6 +6,9 @@ const DURATION:=26.0
 const INTRO_PACE:=1.15
 const DEPARTURE_ZOOM_SECONDS:=1.125
 const DEPARTURE_LEAD:=.5625
+# The race club tour, from the exit to the wheel, takes a fifth less time than
+# at the town's pace. Only the clock runs faster; every cue keeps its place.
+const RACE_INTRO_PACE:=DURATION/(.8*(DURATION/INTRO_PACE+DEPARTURE_LEAD)-DEPARTURE_LEAD)
 const ARRIVAL_START:=2.8
 const RACE_ARRIVAL_START:=1.85
 const ARRIVAL_END:=21.5
@@ -200,47 +203,33 @@ func _open_east_street() -> void:
 	var sign_text:=TownProps.label(sign_root,Vector3(0,3.15,.14),"FROSTPINE →",26)
 	sign_text.billboard=BaseMaterial3D.BILLBOARD_DISABLED
 	sign_text.pixel_size=.018
-	# Delicate flat matte snow specks and soft drifts dusting Maple Bay's east entrance.
-	var snow_mat:=StandardMaterial3D.new()
-	snow_mat.albedo_color=Color("f3f8fc")
-	snow_mat.roughness=0.94
-	snow_mat.metallic=0.0
-	snow_mat.metallic_specular=0.08
-	snow_mat.clearcoat_enabled=false
-	snow_mat.set_meta("toy_finish",true)
-	var snow_mat_alt:=snow_mat.duplicate() as StandardMaterial3D
-	snow_mat_alt.albedo_color=Color("e6f1f8")
-	var snow_dust:=Node3D.new()
-	snow_dust.name="WinterEntranceSnow"
-	game.playroom.add_child(snow_dust)
-	var snow_rng:=RandomNumberGenerator.new()
-	snow_rng.seed=6147
-	var speck_mesh:=CylinderMesh.new()
-	speck_mesh.top_radius=0.5
-	speck_mesh.bottom_radius=0.54
-	speck_mesh.height=0.024
-	speck_mesh.radial_segments=12
-	for i in 120:
-		var t:=float(i)/119.0
-		var sx:=minf(78.6,lerpf(55.5,78.4,pow(t,0.72))+snow_rng.randf_range(-1.4,1.2))
-		var sz:=snow_rng.randf_range(-15.5,15.5)
-		var on_road:=absf(sz)<3.85
-		if on_road and sx<64.5: continue
-		if absf(sz)>4.4 and absf(sz)<8.0 and sx>66.8: continue # under corridor blocks
-		var y_base:=0.068 if on_road else (0.112 if absf(sz)<6.05 else 0.022)
-		var small_speck:=i%3!=0 or on_road or sx<65.0
-		var rad:=snow_rng.randf_range(0.09,0.28) if small_speck else snow_rng.randf_range(0.32,0.85)
-		var squash:=snow_rng.randf_range(0.65,1.35)
-		var speck:=MeshInstance3D.new()
-		speck.mesh=speck_mesh
-		speck.material_override=snow_mat if i%3!=0 else snow_mat_alt
-		speck.position=Vector3(sx,y_base,sz)
-		speck.scale=Vector3(rad*2.0,1.0,rad*2.0*squash)
-		speck.rotation.y=snow_rng.randf_range(0,TAU)
-		speck.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		speck.set_meta("batch_static",true)
-		snow_dust.add_child(speck)
-	TownProps.batch_decorations(snow_dust)
+	# Winter reaches in from the next mat: one drift that thickens toward the
+	# exit, banked against the blocks and swept thin where the wheels run.
+	var drift:=FastNoiseLite.new()
+	drift.seed=61
+	drift.frequency=.11
+	drift.fractal_octaves=2
+	var depth:=func(at: Vector2) -> float:
+		var off: float=absf(at.y)
+		var reach: float=smoothstep(58.0,78.5,at.x)*1.5-.62+drift.get_noise_2dv(at)*.72
+		# The far lawn stays green; only the exit is snowed in.
+		reach-=smoothstep(9.0,17.0,off)*1.15
+		var lanes: float=exp(-pow((off-1.55)/.80,2.0))*.62*(1.0-smoothstep(76.0,79.5,at.x)*.5)
+		if off<4.6: reach-=lanes+.16
+		var deep: float=reach*.30 if reach>0.0 else reach*.5
+		# Rounded shoulders rather than a slope up from nothing.
+		return minf(.17,sqrt(deep)*.30) if deep>0.0 else -sqrt(-deep)*.30
+	var ground:=func(at: Vector2) -> float:
+		var off: float=absf(at.y)
+		return .062 if off<4.0 else (.165 if off<5.6 else .02)
+	var snow:=TownProps.snow_sheet(game.playroom,Rect2(55,-19,24.6,38),.32,depth,ground)
+	snow.name="WinterEntranceSnow"
+	snow.set_meta("toy_arrival","grow")
+	snow.set_meta("toy_kind","EntranceSnow")
+	# Snow also settled along the tops of the passage blocks.
+	for side in [-1,1]:
+		for piece in 2:
+			TownProps.snow_cap(passage,Vector3(70.4+piece*6.5+side*.1,[3.02,2.82][piece],side*6.35),Vector3([5.5,5.8][piece],.24,2.5))
 
 func north_exit_clear() -> bool:
 	if in_race: return true
@@ -295,7 +284,7 @@ func start_world(target_world: int) -> void:
 	return_entry_east=source_world==2 and target_world==0
 	if target_world==1:
 		short_transition=race_visited
-		duration=(4.2 if short_transition else DURATION/INTRO_PACE)+DEPARTURE_LEAD
+		duration=(4.2 if short_transition else DURATION/RACE_INTRO_PACE)+DEPARTURE_LEAD
 		title.set_race_title()
 		title.visible=not short_transition
 	elif target_world==2:
@@ -375,7 +364,7 @@ func _entry_velocity(speed: float) -> Vector3:
 func _update_transition(dt: float) -> void:
 	clock+=dt
 	# Give the longer pull-out a head start before gathering the carpet.
-	sequence_clock=maxf(0,clock-DEPARTURE_LEAD)*(1.0 if short_transition else INTRO_PACE)
+	sequence_clock=maxf(0,clock-DEPARTURE_LEAD)*(1.0 if short_transition else RACE_INTRO_PACE)
 	if clock>=duration: finish(); return
 	if short_transition:
 		_update_short_transition()
@@ -745,7 +734,7 @@ func finish() -> void:
 	var heading:=_entry_heading()
 	game.truck.heading=heading
 	game.truck.rotation.y=heading
-	game.truck.linear_velocity=_entry_velocity(6/.825 if short_transition else 5.0*INTRO_PACE)
+	game.truck.linear_velocity=_entry_velocity(6/.825 if short_transition else 5.0*RACE_INTRO_PACE)
 	game.truck.angular_velocity=Vector3.ZERO
 	game.truck.previous_velocity=game.truck.linear_velocity
 	game.truck.reset_physics_interpolation()
@@ -964,7 +953,7 @@ func _append_piece(node: Node3D, pose: Transform3D, bounds: AABB, boundary: bool
 	var span:=arrival_span(center,kind,is_race)
 	# Counter the faster tour clock for perimeter toys only. Their individual
 	# falls stay the same length while successive blocks start closer together.
-	if boundary: span*=INTRO_PACE
+	if boundary: span*=RACE_INTRO_PACE if is_race else INTRO_PACE
 	var featured:=not is_race and (kind==2 and center.distance_to(first_house(false))<8 or kind==3 and center.distance_to(first_house(false))<20)
 	if not is_race and node is BreakableProp and node.kind=="tree" and center.distance_to(first_house(false))<32:
 		delay=.045+seed*.015

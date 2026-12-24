@@ -25,8 +25,9 @@ var loop_active: Dictionary={"refill":false,"fire_sizzle":false,"tire_scrub":fal
 var fire_contact_until:=-1.0
 var fire_contact_position:=TownLayout.FIRE+Vector3.UP*1.6
 const IMPACTS:=["wood","fence","metal","brick","bush","car_bump","plastic","cloth","ceramic"]
-const HOUSE_VARIANTS:=6
-var last_house_variant:=-1
+# Sounds that would grow tiresome soonest have more takes than the usual three.
+const VARIANTS:={"house_grow":6,"dodge":6,"whoa":6,"meow":6}
+var last_variant: Dictionary={}
 
 func _ready() -> void:
 	name="TownAudio"
@@ -38,7 +39,7 @@ func _ready() -> void:
 	_update_listener()
 	for kind in LEVELS.keys()+["voice"]:
 		var variants: Array[AudioStreamWAV]=[]
-		for i in (HOUSE_VARIANTS if kind=="house_grow" else 3): variants.append(load("res://assets/audio/town/%s_%d.wav" % [kind,i]))
+		for i in VARIANTS.get(kind,3): variants.append(load("res://assets/audio/town/%s_%d.wav" % [kind,i]))
 		bank[kind]=variants
 	for i in 12:
 		players.append(_spatial_player())
@@ -88,11 +89,12 @@ func play(kind: String, at: Vector3, strength: float=1.0, cooldown: float=.18, p
 	last[kind]=time
 	counts[kind]=int(counts.get(kind,0))+1
 	var variant:=rng.randi_range(0,bank[kind].size()-1)
-	if kind=="house_grow":
-		if last_house_variant>=0:
-			variant=rng.randi_range(0,HOUSE_VARIANTS-2)
-			if variant>=last_house_variant: variant+=1
-		last_house_variant=variant
+	if VARIANTS.has(kind):
+		# Never the same take twice in a row.
+		if last_variant.has(kind):
+			variant=rng.randi_range(0,bank[kind].size()-2)
+			if variant>=last_variant[kind]: variant+=1
+		last_variant[kind]=variant
 	if DisplayServer.get_name()=="headless": return true
 	for player in players:
 		if player.playing: continue

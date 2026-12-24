@@ -33,7 +33,7 @@ func run() -> void:
 	# phase resets, and a varied sample bank for each local reaction.
 	var clean:=true
 	for kind in game.sounds.bank:
-		clean=clean and game.sounds.bank[kind].size()==(TownAudio.HOUSE_VARIANTS if kind=="house_grow" else 3)
+		clean=clean and game.sounds.bank[kind].size()==TownAudio.VARIANTS.get(kind,3)
 		for wav in game.sounds.bank[kind]:
 			var data: PackedByteArray=wav.data
 			clean=clean and data.decode_s16(0)==0 and data.decode_s16(data.size()-2)==0

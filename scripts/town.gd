@@ -44,6 +44,7 @@ func _ready() -> void:
 			var tree_root:=art.get_parent() as Node3D
 			if tree_root.position.distance_to(TownLayout.CAT_TREE)<.1: art.scale=Vector3.ONE*TownLayout.CAT_TREE_SIZE
 			elif tree_root.position.distance_to(Vector3(-49,0,30))<.2: tree_root.position=Vector3(-57.3,0,26.8)
+			elif tree_root.position.distance_to(Vector3(56,0,-8))<.2: tree_root.position=TownLayout.YARD_TREE
 		var garden_shifts: Array=[
 			[Vector3(45,0,28),Vector3(56.5,0,26.5)],
 			[Vector3(-20,0,24),Vector3(-22.0,0,24.0)],
@@ -130,7 +131,7 @@ func _ready() -> void:
 	for pos in [Vector3(-5,.1,12),Vector3(5,.1,-29),Vector3(31,.1,6),Vector3(-30.5,.1,30.5),Vector3(41,.1,-12),Vector3(5,.1,55),Vector3(-41,.1,-9)]:
 		hydrants.append(pos)
 		FireHydrant.build_art(self,pos)
-	for pos in [Vector3(-26,0,9),Vector3(-27,0,-10),Vector3(9,0,23),Vector3(27,0,13),Vector3(-10,0,26),Vector3(56,0,-8),Vector3(-57.3,0,26.8),Vector3(9,0,46),Vector3(48,0,46),Vector3(-48,0,47)]:
+	for pos in [Vector3(-26,0,9),Vector3(-27,0,-10),Vector3(9,0,23),Vector3(27,0,13),Vector3(-10,0,26),TownLayout.YARD_TREE,Vector3(-57.3,0,26.8),Vector3(9,0,46),Vector3(48,0,46),Vector3(-48,0,47)]:
 		TownProps.tree(self,pos,randf_range(0.85,1.4))
 	# Irregular groves and isolated trees occupy clear lawn, with open roads,
 	# front paths and mission gardens preserved.

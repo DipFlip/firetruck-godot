@@ -54,7 +54,7 @@ func run() -> void:
 	game.intro.finish()
 	game.travel.start(true)
 	check(not game.travel.outgoing_mat.finish.get_shader_parameter("unfolding"),"Rolling the outgoing mat uses the flat gathering motion")
-	check(not game.travel.short_transition and is_equal_approx(game.travel.duration,26+PlayMatTravel.DEPARTURE_LEAD),"The first race visit keeps the introduction")
+	check(not game.travel.short_transition and is_equal_approx(game.travel.duration,.8*(26/PlayMatTravel.INTRO_PACE+PlayMatTravel.DEPARTURE_LEAD)),"The first race visit plays the introduction in a fifth less time")
 	game.travel._update_transition(.28)
 	check(game.camera.size>25.8 and game.camera.size<50 and game.travel.outgoing_mat.finish.get_shader_parameter("roll")==0,"Departure gently opens the close view before the carpet starts gathering")
 	game.travel._update_transition(1.999+PlayMatTravel.DEPARTURE_LEAD-game.travel.clock)

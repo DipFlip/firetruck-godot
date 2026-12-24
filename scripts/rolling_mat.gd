@@ -22,7 +22,8 @@ func _ready() -> void:
 		finish.set_shader_parameter("race_print",load("res://assets/scenery/race_mat.png"))
 	finish.set_shader_parameter("winter_print",preload("res://assets/scenery/winter_mat.png"))
 	finish.set_shader_parameter("has_winter_print",true)
-	for world in ["maple","race","winter"]:
+	# The snow map arrives complete, so nothing on its print has to fade early.
+	for world in ["maple","race"]:
 		for suffix in ["clean","arrival"]:
 			var path: String="res://assets/scenery/%s_mat_%s.png" % [world,suffix]
 			if ResourceLoader.exists(path): finish.set_shader_parameter(world+"_"+suffix,load(path))

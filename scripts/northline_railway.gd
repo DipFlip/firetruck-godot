@@ -222,10 +222,8 @@ func _make_engine() -> void:
 				spoke.rotation.z=a
 			wheels.append(wheel)
 		wheel_rods.append(TownProps.box(engine,Vector3(-.4,.5,side*1.52),Vector3(6,.10,.10),brass))
-	var nameplate:=TownProps.label(engine,Vector3(-2.8,1.3,1.4),"NORTHLINE  07",48)
-	nameplate.font=preload("res://assets/fonts/Nunito.ttf")
-	nameplate.pixel_size=.007
-	nameplate.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+	# A plain brass plate where the lettering used to be.
+	for z in [-1.385,1.385]: TownProps.box(engine,Vector3(-2.8,1.36,z),Vector3(1.5,.34,.05),brass)
 
 func talk_to_driver(manual: bool=false) -> bool:
 	if boarded or boarding_time>0 or game.paused: return false

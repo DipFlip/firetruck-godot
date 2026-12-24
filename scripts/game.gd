@@ -250,13 +250,14 @@ func _ready() -> void:
 	sound_muted=saved_sound_muted
 	AudioServer.set_bus_mute(0,sound_muted)
 	hud.refresh_sound_button()
-	if OS.has_feature("web") and not WebWarmup.web_warmed:
+	var watched:=OS.has_feature("web") or (DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script"))
+	if watched and not WebWarmup.web_warmed:
 		loading=true
 		var warmup:=WebWarmup.new()
 		warmup.game=self
 		add_child(warmup)
 		warmup.call_deferred("run")
-	elif OS.has_feature("web") or (DisplayServer.get_name()!="headless" and not OS.get_cmdline_args().has("--script")):
+	elif watched:
 		intro.call_deferred("start")
 
 func _setup_input() -> void:
@@ -639,9 +640,16 @@ func _pointer_talk(point: Vector2) -> bool:
 	var actors:=_npc_actors()
 	for i in actors.size():
 		if not npc_in_view(actors[i]) or not npc_screen_rect(actors[i]).grow(10).has_point(point): continue
+		if actors[i]==town.people[2] and _pointing_at_dog(point): continue
 		if dialogue_active and dialogue_actor==actors[i]: interact(); return true
 		return _talk_to_npc(i,true)
 	return false
+
+# Clicking on or around the muddy dog always sprays him.
+func _pointing_at_dog(point: Vector2) -> bool:
+	if dog_done or travel and (travel.in_race or travel.in_winter): return false
+	var dog_at:=camera.unproject_position(TownLayout.DOG+Vector3.UP*.7)
+	return point.distance_to(dog_at)<point.distance_to(camera.unproject_position(town.people[2].global_position+Vector3.UP*1.2))
 
 func _proximity_talk() -> void:
 	if dialogue_control.waiting_for_phone or dialogue_control.interrupting: return
@@ -983,7 +991,7 @@ func _assisted_water_target(origin: Vector3, requested: Vector3) -> Variant:
 	if aim.length()<.1: return null
 	var targets: Array[Dictionary]=[]
 	if fire_progress<1 and (stage==3 or barbecue_discovered): targets.append({"point":TownLayout.FIRE+Vector3.UP*1.7,"radius":4.6})
-	if not dog_done: targets.append({"point":TownLayout.DOG+Vector3.UP*.7,"radius":4.3})
+	if not dog_done: targets.append({"point":TownLayout.DOG+Vector3.UP*.7,"radius":4.8,"bonus":1.4})
 	if not pool_done:
 		# Select safe landing points well inside the basin, rather than the rim.
 		# Multiple candidates let the arc clear a nearby wall or the pool ladder.
@@ -1015,11 +1023,15 @@ func _assisted_water_target(origin: Vector3, requested: Vector3) -> Variant:
 		var error: float=(planar-aim*ahead).length()
 		if error>target.radius: continue
 		var cursor_error:=Vector2(point.x-requested.x,point.z-requested.z).length()
-		var score:=error+cursor_error*.12
+		var score: float=error+cursor_error*.12-float(target.get("bonus",0.0))
 		if score>=best_score or not truck.shot_is_clear(origin,point,target.get("receiver",RID())): continue
 		best_score=score
 		best=point
 	return best
+
+# The hose is meant for Biscuit, so June neither soaks it up nor answers it.
+func washing_dog() -> bool:
+	return not dog_done and truck.spray_requested and truck.assisted and Vector2(truck.aim_point.x-TownLayout.DOG.x,truck.aim_point.z-TownLayout.DOG.z).length()<1.5
 
 func _water_hit(point: Vector3, amount: float) -> bool:
 	if paused or (travel and travel.active): return false
@@ -1046,7 +1058,7 @@ func _water_hit(point: Vector3, amount: float) -> bool:
 		if dog_camera_interest: dog_camera_interest.engage()
 		consumed = true
 		sounds.play("dog_wash",town.dog.global_position,.7,1.2)
-		dog_progress=minf(1,dog_progress+amount*0.60)
+		dog_progress=minf(1,dog_progress+amount*1.20)
 		ToyModels.set_dog_clean(town.dog,dog_progress)
 		if dog_progress>=1:
 			dog_done=true

@@ -9,8 +9,12 @@ const CAT_TREE_SIZE:=1.25
 const MAYA := Vector3(12,0,-7)
 const FIRE := Vector3(44.6,0,-15.3)
 const LEO := Vector3(52.2,0,-11.5)
+# Beside the house, clear of the view of Leo and his barbecue.
+const YARD_TREE:=Vector3(60.5,0,-17.5)
 const DOG := Vector3(-45.5,0,-10.0)
-const JUNE := Vector3(-45.2,0,-7.0)
+# June stands behind Biscuit, on her garden path: a hose aimed at him from
+# either street no longer has to pass her.
+const JUNE := Vector3(-48.4,0,-12.4)
 const POOL := Vector3(22,0,63)
 const OLIVER := Vector3(10,0,62)
 const OLD_BENCHES: Array[Vector3]=[Vector3(-10,0,21),Vector3(10,0,-27),Vector3(-23,0,-8)]

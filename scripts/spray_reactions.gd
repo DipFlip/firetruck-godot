@@ -72,6 +72,7 @@ func water_hit(point: Vector3, _amount: float) -> bool:
 		var person: Node3D = game.town.people[i]
 		# If Maya is holding Pippin, keep her gentle without throwing arms up.
 		var gentle: bool = i == 0 and bool(game.town.cat_cuddling)
+		if i == 2 and game.washing_dog(): continue
 		if _hit_person(person, point, "startle", true, gentle): hit_any = true
 	if game.railway and not game.railway.boarded and game.railway.boarding_time <= 0 and is_instance_valid(game.railway.driver):
 		if _hit_person(game.railway.driver, point, "startle", true): hit_any = true

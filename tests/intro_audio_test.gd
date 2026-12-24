@@ -91,8 +91,8 @@ func run() -> void:
 	for i in 12:
 		sounds.time+=2
 		sounds.play("house_grow",game.truck.global_position,1,0)
-		varied=varied and sounds.last_house_variant!=previous
-		previous=sounds.last_house_variant
+		varied=varied and sounds.last_variant.get("house_grow",-1)!=previous
+		previous=sounds.last_variant.get("house_grow",-1)
 	check(varied,"Consecutive houses never repeat the same growth gesture")
 	for player in sounds.players: player.stop()
 	for is_race in [false,true]:
@@ -112,7 +112,7 @@ func run() -> void:
 			if not item.get("boundary",false): continue
 			var at: Vector3=item.pivot-travel.assembly_origin
 			var length: float=PlayMatTravel.ARRIVAL_END-(PlayMatTravel.RACE_ARRIVAL_START if is_race else PlayMatTravel.ARRIVAL_START)
-			var seconds: float=item.span*length/PlayMatTravel.INTRO_PACE
+			var seconds: float=item.span*length/(PlayMatTravel.RACE_INTRO_PACE if is_race else PlayMatTravel.INTRO_PACE)
 			same_falls=same_falls and absf(seconds-PlayMatTravel.arrival_span(at,3,is_race)*length)<.001
 		check(same_falls,"Tighter cascading starts preserve each individual block's fall duration")
 		var growing:=travel.assembly_audio.filter(func(cue): return cue.kind=="house_grow")

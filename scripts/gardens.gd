@@ -32,7 +32,7 @@ func _ready() -> void:
 			flower_count+=1
 		_butterfly(beds[i],palette[(i+2)%palette.size()],i)
 	# Low leafy plants around gardens. Individual leaves replace rounded mounds.
-	for p in [Vector3(-25,0,11),Vector3(10,0,24),Vector3(27,0,14),Vector3(-26,0,-12),Vector3(55,0,-9),Vector3(-47,0,31),Vector3(9,0,47),Vector3(48,0,47),Vector3(-12,0,24),Vector3(26,0,53)]:
+	for p in [Vector3(-25,0,11),Vector3(10,0,24),Vector3(27,0,14),Vector3(-26,0,-12),TownLayout.YARD_TREE+Vector3(-1,0,-1),Vector3(-47,0,31),Vector3(9,0,47),Vector3(48,0,47),Vector3(-12,0,24),Vector3(26,0,53)]:
 		for i in 14:
 			var angle:=i*2.4
 			var size:=rng.randf_range(.7,1.2)
@@ -40,7 +40,7 @@ func _ready() -> void:
 			foliage.append(Transform3D(basis.scaled_local(Vector3(.16,.07,.64)*size),p+Vector3(sin(angle)*.24,.24+rng.randf()*.2,cos(angle)*.24)))
 			greens.append(Color("308c55") if i%2 else Color("56a852"))
 	# Scattered, flat fallen leaves stay small and leave driving routes clear.
-	for trunk in [Vector3(-26,0,9),Vector3(-27,0,-10),Vector3(9,0,23),Vector3(27,0,13),Vector3(56,0,-8),Vector3(9,0,46),Vector3(48,0,46),Vector3(17,0,-10)]:
+	for trunk in [Vector3(-26,0,9),Vector3(-27,0,-10),Vector3(9,0,23),Vector3(27,0,13),TownLayout.YARD_TREE,Vector3(9,0,46),Vector3(48,0,46),Vector3(17,0,-10)]:
 		for i in 18:
 			var a:=rng.randf()*TAU
 			var r:=rng.randf_range(.5,2)

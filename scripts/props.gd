@@ -140,6 +140,7 @@ static func cylinder(parent: Node3D, pos: Vector3, radius: float, height: float,
 		mesh.height=height
 		# Wide drums show their facets, so only they get a finer rim.
 		mesh.radial_segments=40 if maxf(mesh.top_radius,radius)>=.45 else 20
+		mesh.rings=0
 		cylinder_meshes[key]=mesh
 	node.mesh=cylinder_meshes[key]
 	node.material_override = material(color)
@@ -737,53 +738,111 @@ static func _sculpt(key: String, segs: int, rings: int, reach: Callable) -> Mesh
 		molded_meshes[key] = importer.get_mesh()
 	return molded_meshes[key]
 
-# A clipped garden bush: an upside-down U with leafy pads set into its surface.
-# The pads are separate shells, so their edges stay crisp instead of melting.
+# Snow laid over whatever is below it. `depth` gives its thickness at a spot in
+# the parent's space and may go negative, where the sheet simply dives under the
+# ground, so every edge comes out as one clean rounded line. `ground` is the
+# height it lies on there. `lawn` says where the edge should melt into snow
+# that is already on the ground instead of showing as a line.
+static func snow_sheet(parent: Node3D, area: Rect2, step: float, depth: Callable, ground: Callable, lawn: Callable = Callable()) -> MeshInstance3D:
+	var columns := maxi(2, ceili(area.size.x / step))
+	var rows := maxi(2, ceili(area.size.y / step))
+	var points := PackedVector3Array()
+	var thick := PackedFloat32Array()
+	for r in rows + 1:
+		for c in columns + 1:
+			var at := area.position + Vector2(area.size.x * c / columns, area.size.y * r / rows)
+			var deep: float = depth.call(at)
+			thick.append(deep)
+			points.append(Vector3(at.x, float(ground.call(at)) + clampf(deep, -0.25, 9.0), at.y))
+	var normals := PackedVector3Array()
+	var tones := PackedColorArray()
+	for r in rows + 1:
+		for c in columns + 1:
+			var i := r * (columns + 1) + c
+			var across := points[i + (1 if c < columns else 0)] - points[i - (1 if c > 0 else 0)]
+			var along := points[i + (columns + 1 if r < rows else 0)] - points[i - (columns + 1 if r > 0 else 0)]
+			normals.append(along.cross(across).normalized())
+			tones.append(Color(smoothstep(-0.02, 0.20, thick[i]), 0, 1))
+	var index := PackedInt32Array()
+	for r in rows:
+		for c in columns:
+			var i := r * (columns + 1) + c
+			var j := i + columns + 1
+			if maxf(maxf(thick[i], thick[i + 1]), maxf(thick[j], thick[j + 1])) <= -0.04: continue
+			index.append_array([i, i + 1, j, i + 1, j + 1, j])
+	# Keep only the corners that some face still uses.
+	var place := PackedInt32Array()
+	place.resize(points.size())
+	place.fill(-1)
+	var kept_points := PackedVector3Array()
+	var kept_normals := PackedVector3Array()
+	var kept_tones := PackedColorArray()
+	for i in index.size():
+		var old := index[i]
+		if place[old] < 0:
+			place[old] = kept_points.size()
+			kept_points.append(points[old])
+			kept_normals.append(normals[old])
+			kept_tones.append(tones[old] if not lawn.is_valid() else Color(tones[old].r, float(lawn.call(Vector2(points[old].x, points[old].z))), 1))
+		index[i] = place[old]
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = kept_points
+	arrays[Mesh.ARRAY_NORMAL] = kept_normals
+	arrays[Mesh.ARRAY_COLOR] = kept_tones
+	arrays[Mesh.ARRAY_INDEX] = index
+	var sheet := MeshInstance3D.new()
+	var mesh := ArrayMesh.new()
+	if not index.is_empty(): mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	sheet.mesh = mesh
+	sheet.material_override = snow_paint()
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(sheet)
+	return sheet
+
+static func snow_paint() -> ShaderMaterial:
+	if not materials.has("snow_paint"):
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://shaders/snow.gdshader")
+		materials["snow_paint"] = paint
+	return materials["snow_paint"]
+
+# A plump cap of snow for a box-shaped top: roofs, walls, benches, signs.
+static func snow_cap(parent: Node3D, at: Vector3, size: Vector3, turn: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var cap := box(parent, at, size, Color("f3f7fb"))
+	cap.rotation = turn
+	return cap
+
+# A soft garden bush, moulded like the tree crowns: rounded lumps of leaves
+# pressed together, with a gentle fold where two of them meet.
 static func bush(parent: Node3D, pos: Vector3, size: Vector3, color: Color, variant: int = 0) -> MeshInstance3D:
-	var key := "bush_%d" % variant
-	if not molded_meshes.has(key):
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 41 + variant * 17
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var rows: Array = []
-		for r in 13:
-			var row: Array = []
-			for i in 28: row.append(_bush_dome(i * TAU / 28, r / 12.0))
-			rows.append(row)
-		_shell(st, rows, 0)
-		var smooth := 1
-		# Scattered along a loose spiral, so they never line up in rows.
-		var pads := 27
-		for i in pads:
-			var a := i * 2.39996 + rng.randf_range(-0.30, 0.30)
-			var t := clampf(1.02 - 0.97 * pow(1.0 - float(i) / (pads - 1), 0.72) + rng.randf_range(-0.035, 0.035), 0.05, 1.0)
-			var at := _bush_dome(a, t)
-			var out := (_bush_dome(a, minf(1.0, t + 0.01)) - _bush_dome(a, t - 0.01)).cross(Vector3(-sin(a), 0, cos(a))).normalized() if t < 0.99 else Vector3.UP
-			if out.dot(at + Vector3.UP * 0.2) < 0: out = -out
-			var side := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
-			var up := side.cross(out)
-			var wide := rng.randf_range(0.135, 0.215)
-			var tall := wide * rng.randf_range(0.80, 1.0)
-			var puff := wide * 0.50
-			var pad: Array = []
-			for r in 5:
-				var bend := (1.0 - r / 4.0) * PI * 0.56
-				var row: Array = []
-				for k in 14:
-					var b := k * TAU / 14
-					row.append(at - out * 0.040 + (side * cos(b) * wide + up * sin(b) * tall) * sin(bend) + out * cos(bend) * puff)
-				pad.append(row)
-			_shell(st, pad, smooth)
-			smooth += 1
-		st.generate_normals()
-		st.index()
-		var importer := ImporterMesh.new()
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
-		importer.generate_lods(60, 25, [])
-		molded_meshes[key] = importer.get_mesh()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41 + variant * 17
+	var lumps: Array[Vector4] = [Vector4(0, -0.05, 0, 0.35)]
+	for ring in [[5, -0.17, 0.235, 0.255], [3, 0.10, 0.185, 0.245], [1, 0.22, 0.05, 0.235]]:
+		var turn := rng.randf_range(0, TAU)
+		for i in int(ring[0]):
+			var a: float = turn + i * TAU / ring[0] + rng.randf_range(-0.22, 0.22)
+			var out: float = ring[2] * rng.randf_range(0.90, 1.10)
+			lumps.append(Vector4(cos(a) * out, float(ring[1]) + rng.randf_range(-0.035, 0.035), sin(a) * out, float(ring[3]) * rng.randf_range(0.88, 1.12)))
+	var leaves := FastNoiseLite.new()
+	leaves.seed = variant
+	leaves.frequency = 5.2
+	leaves.fractal_octaves = 1
 	var node := MeshInstance3D.new()
-	node.mesh = molded_meshes[key]
+	node.mesh = _sculpt("bush_%d" % variant, 42, 26, func(way: Vector3) -> float:
+		var best := 0.05
+		for lump in lumps:
+			var middle := Vector3(lump.x, lump.y, lump.z)
+			var ahead := way.dot(middle)
+			var inside := lump.w * lump.w - middle.length_squared() + ahead * ahead
+			if inside <= 0.0: continue
+			var reach := ahead + sqrt(inside)
+			var h := maxf(0.070 - absf(best - reach), 0.0) / 0.070
+			best = maxf(best, reach) + h * h * 0.070 * 0.25
+		best += leaves.get_noise_3dv(way) * 0.006
+		# A flat foot, so it sits on the lawn.
+		return minf(best, 0.47 / -way.y) if way.y < -0.05 else best)
 	node.material_override = material(color)
 	node.set_meta("toy_bush", true)
 	parent.add_child(node)
@@ -792,11 +851,31 @@ static func bush(parent: Node3D, pos: Vector3, size: Vector3, color: Color, vari
 	node.rotation.y = variant * 2.1 + pos.x * 1.7 + pos.z
 	return node
 
-# Straight-sided at the foot and round on top; t runs from the ground to the crown.
-static func _bush_dome(a: float, t: float) -> Vector3:
-	var bend := t * PI * 0.5
-	var reach := 0.435 * pow(cos(bend), 0.62) if t < 0.999 else 0.0
-	return Vector3(cos(a) * reach, -0.47 + 0.90 * pow(sin(bend), 0.86), sin(a) * reach)
+# Frosted glass with a warm light inside: bright, but never bleached white.
+static func lamp_glow() -> StandardMaterial3D:
+	if materials.has("lamp_glow"): return materials["lamp_glow"]
+	var glass := material(Color("ffdf9c")).duplicate() as StandardMaterial3D
+	glass.emission_enabled = true
+	glass.emission = Color("ffb648")
+	glass.emission_energy_multiplier = 0.38
+	materials["lamp_glow"] = glass
+	return glass
+
+# A turned park lantern: flared foot, slim post, frosted globe and a small cap.
+static func street_lamp(parent: Node3D, pos: Vector3, snowy: bool = false) -> Node3D:
+	var lamp := Node3D.new()
+	lamp.name = "StreetLamp"
+	lamp.set_meta("toy_arrival", "drop")
+	parent.add_child(lamp)
+	lamp.position = pos
+	var iron := Color("3f5963")
+	lathe(lamp, Vector3.ZERO, [Vector2(0.27, 0), Vector2(0.27, 0.10), Vector2(0.20, 0.16), Vector2(0.17, 0.30), Vector2(0.105, 0.40), Vector2(0.085, 0.72), Vector2(0.115, 0.78), Vector2(0.115, 0.84), Vector2(0.072, 0.90), Vector2(0.060, 3.10), Vector2(0.095, 3.16), Vector2(0.095, 3.22), Vector2(0.062, 3.28), Vector2(0.075, 3.38), Vector2(0.23, 3.50), Vector2(0.27, 3.60), Vector2(0.23, 3.62), Vector2(0, 3.62)], iron)
+	var globe := ball(lamp, Vector3(0, 3.89, 0), Vector3(0.68, 0.74, 0.68), Color("ffe7ae"))
+	globe.material_override = lamp_glow()
+	lathe(lamp, Vector3.ZERO, [Vector2(0.24, 4.14), Vector2(0.29, 4.16), Vector2(0.28, 4.21), Vector2(0.17, 4.30), Vector2(0.07, 4.36), Vector2(0.05, 4.42), Vector2(0.075, 4.47), Vector2(0.05, 4.53), Vector2(0, 4.545)], iron)
+	if snowy:
+		ball(lamp, Vector3(0, 4.27, 0), Vector3(0.60, 0.22, 0.60), Color("f4f8fb"))
+	return lamp
 
 # Joins rings that run upward and outward-facing, as one smooth piece.
 static func _shell(st: SurfaceTool, rows: Array, smooth: int) -> void:

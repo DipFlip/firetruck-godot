@@ -90,45 +90,49 @@ func _ready() -> void:
 		for side in [-1,1]:
 			for n in range(5):
 				var p: Vector3=garden+Vector3(side*(2.7+n*.65),0,5.8)
-				TownProps.bush(self,p+Vector3.UP*.44,Vector3(.96,.94,.9),Color("769266") if n%2 else Color("829d6b"),n%3)
+				TownProps.bush(self,p+Vector3.UP*.44,Vector3(1.10,1.0,1.02),Color("7ba862") if n%2 else Color("86b26b"),n%3)
 			for n in range(5):
 				var p: Vector3=garden+Vector3(side*3+randf_range(-1,1),0,4+randf_range(0,1))
 				_flower(p,Color("e65d9a") if n%2 else Color("a479df"))
 	# Pocket park: a little fountain makes the neighbourhood feel inhabited.
 	var center:=Vector3(-23.8,0,-10)
 	fountain=TownProps.toy_group(self,center,"grow","ParkFountain")
-	TownProps.cylinder(fountain,Vector3.UP*.06,3.0,.12,Color("c8bca1"))
-	TownProps.cylinder(fountain,Vector3.UP*.36,2.1,.6,Color("bcaf92"))
-	var basin:=TownProps.cylinder(fountain,Vector3.UP*.68,1.88,.08,Color("62a5a6"))
+	var stone:=Color("d3c7ac")
+	TownProps.lathe(fountain,Vector3.ZERO,[Vector2(3.0,0),Vector2(3.0,.09),Vector2(2.94,.13),Vector2(0,.13)],Color("c8bca1"))
+	TownProps.lathe(fountain,Vector3.ZERO,[Vector2(2.20,.12),Vector2(2.20,.20),Vector2(2.08,.26),Vector2(2.08,.52),Vector2(2.20,.58),Vector2(2.22,.68),Vector2(2.16,.74),Vector2(1.98,.74),Vector2(1.92,.68),Vector2(1.92,.30)],stone)
+	TownProps.lathe(fountain,Vector3.ZERO,[Vector2(.66,.30),Vector2(.62,.70),Vector2(.42,.80),Vector2(.27,.98),Vector2(.25,1.16),Vector2(.34,1.32),Vector2(.62,1.46),Vector2(.92,1.62),Vector2(1.00,1.74),Vector2(.97,1.80),Vector2(.89,1.80),Vector2(.84,1.74),Vector2(.84,1.60)],stone)
+	TownProps.lathe(fountain,Vector3.ZERO,[Vector2(.20,1.62),Vector2(.17,1.84),Vector2(.11,1.92),Vector2(.11,2.02),Vector2(.15,2.06),Vector2(.13,2.12),Vector2(0,2.12)],Color("dfd3b8"))
+	var basin:=TownProps.cylinder(fountain,Vector3.UP*.60,1.95,.06,Color("62a5a6"))
+	water.set_shader_parameter("centre",Vector2(center.x,center.z))
+	water.set_shader_parameter("radius",1.92)
 	basin.material_override=water
-	TownProps.cylinder(fountain,Vector3.UP*.9,.32,1.5,Color("dacbad"))
-	TownProps.cylinder(fountain,Vector3.UP*1.64,.84,.22,Color("d3c4a4"))
+	var bowl:=TownProps.cylinder(fountain,Vector3.UP*1.71,.86,.06,Color("62a5a6"))
+	var bowl_water:=water.duplicate() as ShaderMaterial
+	bowl_water.set_shader_parameter("radius",.84)
+	bowl_water.set_shader_parameter("landing",.52)
+	bowl.material_override=bowl_water
+	for sheet in [basin,bowl]: sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fountain.add_child(_fountain_water())
 	# Match the solid stone tiers rather than blocking an invisible square.
 	var fountain_body:=StaticBody3D.new()
 	fountain_body.name="FountainStone"
 	fountain.add_child(fountain_body)
 	for tier in [Vector3(3.0,.12,.06),Vector3(2.1,.6,.36),Vector3(.32,1.5,.9),Vector3(.84,.22,1.64)]:
 		var collision:=CollisionShape3D.new()
-		var stone:=CylinderShape3D.new()
-		stone.radius=tier.x
-		stone.height=tier.y
-		collision.shape=stone
+		var solid:=CylinderShape3D.new()
+		solid.radius=tier.x
+		solid.height=tier.y
+		collision.shape=solid
 		collision.position.y=tier.z
 		fountain_body.add_child(collision)
-	for i in range(36):
-		var d:=TownProps.ball(fountain,Vector3.UP*1.72,Vector3.ONE*.09,Color("bce0d2"))
-		d.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fountain_drops.append(d)
-	var moving: Array[Node3D]=[]
-	moving.append_array(fountain_drops)
-	TownProps.merge_fixed_geometry(fountain,moving,"park_fountain")
+	TownProps.merge_fixed_geometry(fountain,[],"park_fountain")
 	# A station forecourt apron and centered straight path out to the south sidewalk.
 	for n in [-1,0,1]:
 		TownProps.box(self,Vector3(-15.0+n*1.75,.075,17.7),Vector3(1.65,.1,2.3),Color("bcb6a0")).set_meta("batch_static",true)
 	_garden_walk([Vector3(-15.0,0,18.85),Vector3(-15.0,0,30.0)])
 	for p in [Vector3(8,0,10),Vector3(-8,0,-15),Vector3(29,0,23),Vector3(9,0,-26)]:
 		TownProps.cylinder(self,p+Vector3.UP*.42,.46,.84,Color("b48868"))
-		TownProps.bush(self,p+Vector3.UP*1.02,Vector3(1.16,1.1,1.16),Color("779569"),1)
+		TownProps.bush(self,p+Vector3.UP*1.02,Vector3(1.22,1.12,1.22),Color("7ba862"),1)
 		for i in range(4): _flower(p+Vector3(randf_range(-.4,.4),.9,randf_range(-.4,.4)),Color("d59886"))
 	# Centre-line dashes continue over the new road ends.
 	for line in [-36,0,36]:
@@ -155,6 +159,67 @@ func _ready() -> void:
 	smoke=fire.smoke
 	embers=fire.embers
 	fire_light=fire.fire_light
+
+# Eight arcs from the upper bowl and a bell of water over its spout, as one
+# moulded piece. The shader sends the streaks along it, so nothing moves here.
+func _fountain_water() -> MeshInstance3D:
+	var tool:=SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The bell opens from the spout and curls down into the bowl.
+	var bell: Array[Vector2]=[]
+	for i in 15:
+		var t:=i/14.0
+		bell.append(Vector2(.055+.47*pow(t,.80),2.13+.92*t-1.36*t*t))
+	var length:=0.0
+	var rows: Array=[]
+	var marks: Array[float]=[]
+	for i in bell.size():
+		if i>0: length+=bell[i].distance_to(bell[i-1])
+		marks.append(length)
+		var row: Array=[]
+		for k in 33: row.append(Vector3(cos(k*TAU/32)*bell[i].x,bell[i].y,sin(k*TAU/32)*bell[i].x))
+		rows.append(row)
+	_water_sheet(tool,rows,marks,1.0)
+	for arc in 8:
+		var way:=Vector3(cos(arc*TAU/8),0,sin(arc*TAU/8))
+		var side:=way.cross(Vector3.UP)
+		rows=[]
+		marks=[]
+		length=0
+		var last:=Vector3.ZERO
+		for i in 13:
+			var t:=i/12.0
+			var at:=way*lerpf(.90,1.45,t)+Vector3.UP*(1.79+.42*t-1.60*t*t)
+			var run:=(way*.55+Vector3.UP*(.42-3.20*t)).normalized()
+			var up:=side.cross(run).normalized()
+			if i>0: length+=at.distance_to(last)
+			last=at
+			marks.append(length+arc*.37)
+			# Thick where it leaves the lip, thinnest at the crest, then spreading.
+			var wide:=.058+.030*t*t-.016*sin(t*PI)
+			var row: Array=[]
+			for k in 9: row.append(at+(side*cos(k*TAU/8)+up*sin(k*TAU/8))*wide)
+			rows.append(row)
+		_water_sheet(tool,rows,marks,.30)
+	tool.generate_normals()
+	var flow:=MeshInstance3D.new()
+	flow.name="FountainWater"
+	flow.mesh=tool.commit()
+	var paint:=ShaderMaterial.new()
+	paint.shader=preload("res://shaders/fountain_flow.gdshader")
+	flow.material_override=paint
+	flow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return flow
+
+func _water_sheet(tool: SurfaceTool, rows: Array, marks: Array[float], lanes: float) -> void:
+	for r in rows.size()-1:
+		var count: int=rows[r].size()-1
+		for k in count:
+			for corner in [[r,k],[r+1,k],[r,k+1],[r,k+1],[r+1,k],[r+1,k+1]]:
+				tool.set_smooth_group(0)
+				tool.set_color(Color(1,1,1,1.0-smoothstep(.86,1.0,corner[0]/float(rows.size()-1))*.6))
+				tool.set_uv(Vector2(float(corner[1])/count*lanes,marks[corner[0]]))
+				tool.add_vertex(rows[corner[0]][corner[1]])
 
 func _garden_walk(waypoints: Array, corner_radius: float = 2.2) -> void:
 	# Build straight segments with crisp 90-degree rounded corners (fillet arcs)
@@ -240,7 +305,3 @@ func _flower(p: Vector3, color: Color) -> void:
 func _process(dt: float) -> void:
 	if game.paused: return
 	time+=dt
-	for i in (fountain_drops.size() if TownProps.near_view(game.camera,Vector3(-23,1,-10),4) else 0):
-		var t:=fmod(time*.8+float(i%6)/6,1.0)
-		var a:=float(i/6)*TAU/6
-		fountain_drops[i].position=Vector3(cos(a)*t*1.6,1.72+1.2*t-2.2*t*t,sin(a)*t*1.6)

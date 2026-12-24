@@ -1,5 +1,5 @@
 """Bake original, softly enveloped Foley and character sounds. No runtime synthesis.
-All samples are mono PCM at 22.05 kHz; deterministic variants keep exports repeatable.
+Voices of people and the cat come from build_voices.py. All samples are mono PCM at 22.05 kHz; deterministic variants keep exports repeatable.
 """
 from pathlib import Path
 import math, random, struct, wave
@@ -25,25 +25,18 @@ def bake(kind, variant, duration):
         air = n-prev
         prev = n
         y = 0.
-        if kind in ('voice', 'dodge', 'woof', 'meow'):
+        if kind in ('voice', 'woof'):
             if kind == 'voice':
                 f = (164 + variant*19)*(1+.14*math.sin(math.pi*t/duration))
                 env = smooth(0,.012,t)*(1-smooth(duration-.022,duration,t))
-            elif kind == 'dodge':
-                f = (170+variant*23)*(1+.5*math.sin(math.pi*t/duration))
-                env = math.sin(math.pi*t/duration)**1.4
-            elif kind == 'woof':
+            else:
                 age = t % .24
                 f = (125+variant*8)*(1+.55*math.exp(-age*24))
                 env = smooth(0,.012,age)*(1-smooth(.065,.19,age)) if t < .44 else 0
-            else:
-                f = (420+variant*25)*(1-.34*smooth(.12,.65,t)+.07*math.sin(t*18))
-                env = smooth(0,.055,t)*(1-smooth(duration-.18,duration,t))
             phase += TAU*f/RATE
             y = (math.sin(phase)*.6 + math.sin(phase*2)*.23 + math.sin(phase*3)*.10 + math.sin(phase*4)*.04)*env
             if kind == 'woof': y += low*env*.6
-            if kind == 'meow': y = (math.sin(phase)*.5+math.sin(phase*2)*.28+math.sin(phase*3)*.10)*env
-        elif kind in ('dog_wash', 'dog_jump', 'quack', 'cheer', 'whoa', 'giggle', 'owl'):
+        elif kind in ('dog_wash', 'dog_jump', 'quack', 'cheer', 'giggle', 'owl'):
             # Rounded character voices with breath, no piercing top harmonics.
             if kind == 'dog_wash':
                 f = (195+variant*13)*(1+.18*math.sin(t*16))
@@ -55,11 +48,6 @@ def bake(kind, variant, duration):
                 age = t % .23
                 f = (265+variant*17)*(1-.25*smooth(0,.17,age))
                 env = smooth(0,.015,age)*(1-smooth(.07,.19,age))
-            elif kind == 'whoa':
-                # Playful surprised pitch arch: quick rise then warm downward bend.
-                u = t / duration
-                f = (175+variant*22)*(1+.55*math.sin(math.pi*min(1.,u*1.35))-.18*smooth(.45,1.,u))
-                env = smooth(0,.025,t)*(1-smooth(duration-.10,duration,t))
             elif kind == 'giggle':
                 # Two light upward happy chirps for delighted spectators/skaters.
                 age = t % .19
@@ -221,7 +209,7 @@ def bake(kind, variant, duration):
 
 if __name__=='__main__':
     OUT.mkdir(parents=True,exist_ok=True)
-    durations={'voice':.065,'dodge':.27,'woof':.48,'meow':.75,'bird':.56,'wood':.50,'fence':.38,'metal':.62,'brick':.43,'bush':.48,'car_bump':.35,'splash':.86,'clean':.8,'honk':.3,'chuff':.34,'whistle':1.18,'ringtone':3.,'engine':1.,'refill':1.4,'hydrant_jet':1.8,'fire_sizzle':1.,'dog_wash':.65,'dog_jump':.32,'quack':.46,'cheer':.85,'whoa':.36,'giggle':.42,'owl':.68,'ice_freeze':.45,'ice_glide':1.8,'plastic':.4,'cloth':.5,'ceramic':.65,'ladder_extend':.64,'ladder_retract':.64,'tire_scrub':2.,'block_land':.30,'house_grow':1.05}
+    durations={'voice':.065,'woof':.48,'bird':.56,'wood':.50,'fence':.38,'metal':.62,'brick':.43,'bush':.48,'car_bump':.35,'splash':.86,'clean':.8,'honk':.3,'chuff':.34,'whistle':1.18,'ringtone':3.,'engine':1.,'refill':1.4,'hydrant_jet':1.8,'fire_sizzle':1.,'dog_wash':.65,'dog_jump':.32,'quack':.46,'cheer':.85,'giggle':.42,'owl':.68,'ice_freeze':.45,'ice_glide':1.8,'plastic':.4,'cloth':.5,'ceramic':.65,'ladder_extend':.64,'ladder_retract':.64,'tire_scrub':2.,'block_land':.30,'house_grow':1.05}
     for kind,duration in durations.items():
         variants = len(HOUSE_GROW_DURATIONS) if kind=='house_grow' else 1 if kind in ('ringtone','engine') else 3
         for variant in range(variants):

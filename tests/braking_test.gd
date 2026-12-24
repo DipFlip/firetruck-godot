@@ -21,6 +21,8 @@ func run() -> void:
 	root.add_child(game)
 	game.call_timer=0
 	game.stage=4
+	# Biscuit is within reach here, and his thank-you would stop the truck.
+	game.dog_done=true
 	game.truck.use_automation=true
 	game.life.set_physics_process(false)
 	for car in game.life.cars: car.node.position=Vector3(400,0,400)

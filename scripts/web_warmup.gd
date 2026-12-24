@@ -1,6 +1,9 @@
 class_name WebWarmup
 extends Node
 
+# Draws everything once behind the loading screen, on every platform, so that
+# no place or result is prepared for the first time while someone is playing.
+
 static var web_warmed:=false
 var game: Node3D
 var rendered_views:=0
@@ -33,7 +36,92 @@ func _warm_tour(is_race: bool) -> void:
 		await _draw_frames(2)
 	game.travel.finish_assembly()
 
+func _look_at(at: Vector3, lens: float) -> void:
+	game.camera.position=at+game.gameplay_camera_offset()
+	game.camera.look_at(at)
+	game.camera.size=lens
+	game.travel.cinematic_shadows(at)
+
+# The finish banner, the winner's ceremony and the record board all appear in
+# the very moment a lap ends.
+func _warm_results() -> void:
+	var race: ToyRaceTrack=game.travel.race
+	var challenge: RaceChallenge=race.challenge
+	var board:=race.billboard.text
+	race.billboard.text="PERSONAL BEST\nBEST LAP 0123456789:.-"
+	_look_at(race.billboard.global_position,25.8)
+	race.limit.paint.set_shader_parameter("strength",.5)
+	race.limit.show()
+	race.checkpoint_flag.show()
+	race.timer_label.text="TIME TRIAL  0123456789:.·"
+	race.timer_label.show()
+	challenge.overlay.show()
+	challenge.result_panel.show()
+	challenge.result_label.text="You won! Quinn wins this time!\nYour time: 0123456789:.\nCome back anytime and challenge me again!"
+	challenge.result_panel.size=Vector2(420,260)
+	challenge.result_label.size=Vector2(400,160)
+	challenge.countdown_label.text="FINISH! 0123456789:.\nNEW BEST! GO"
+	for font_size in [36,46,72]:
+		challenge.countdown_label.add_theme_font_size_override("font_size",font_size)
+		await _draw_frames(2)
+	race.limit.hide()
+	race.checkpoint_flag.hide()
+	race.timer_label.text=""
+	race.timer_label.hide()
+	challenge.countdown_label.text=""
+	challenge.result_label.text=""
+	challenge.result_panel.hide()
+	challenge.overlay.hide()
+	race.billboard.text=board
+	var awards: RaceAwards=challenge.awards
+	awards.troupe.show()
+	var confetti:=awards.confetti.visible
+	awards.confetti.show()
+	_look_at(ToyRaceTrack.ORIGIN+RaceAwards.PODIUM+Vector3(0,2,4),16)
+	await _draw_frames(3)
+	awards.confetti.visible=confetti
+	awards.troupe.hide()
+
+func _warm_winter() -> void:
+	var winter: ToyWinterVillage=game.travel.winter
+	winter.show()
+	winter.mat.show()
+	game.camera.far=500
+	# One tile of ice, so that its clear glaze is ready for the first spray.
+	var tile: MeshInstance3D=winter.rink_tiles[0].mesh
+	tile.show()
+	var spots: Array[Vector3]=[ToyWinterVillage.SPAWN,ToyWinterVillage.RINK_CENTER,ToyWinterVillage.BONFIRE_POS,ToyWinterVillage.OWL_TREE,ToyWinterVillage.SLED_START,Vector3(20,0,16),Vector3(-56,0,20)]
+	for i in spots.size():
+		_look_at(ToyWinterVillage.ORIGIN+spots[i],25.8 if i>0 else 175.0)
+		await _draw_frames(2)
+	_look_at(ToyWinterVillage.ORIGIN+ToyWinterVillage.SPAWN,25.8)
+	await _draw_frames(2)
+	tile.hide()
+	winter.mat.hide()
+	winter.hide()
+
+# Browsers have their own loading page; elsewhere a plain cover does its job.
+func _cover() -> CanvasLayer:
+	var layer:=CanvasLayer.new()
+	layer.layer=120
+	add_child(layer)
+	var sheet:=ColorRect.new()
+	sheet.color=FireHUD.INK
+	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(sheet)
+	var words:=Label.new()
+	words.text="Unrolling the play mat…"
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	words.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	words.add_theme_font_override("font",game.hud.bold)
+	words.add_theme_font_size_override("font_size",30)
+	words.add_theme_color_override("font_color",FireHUD.PAPER)
+	layer.add_child(words)
+	return layer
+
 func run() -> void:
+	if not OS.has_feature("web"): _cover()
 	# Compatibility compiles shader variants on first draw, not on resource load.
 	# Keep the HTML loading screen up while the actual town and effects render.
 	var tree:=get_tree()
@@ -139,7 +227,9 @@ func run() -> void:
 	game.travel.mat.fade_print(.5)
 	await _draw_frames(3)
 	await _warm_tour(true)
+	await _warm_results()
 	game.travel.race.hide()
+	await _warm_winter()
 	await _warm_tour(false)
 	game.travel.mat.hide()
 	proxies.queue_free()
@@ -160,6 +250,7 @@ func run() -> void:
 	game.intro.start()
 	await _draw_frames(1)
 	web_warmed=true
+	game.camera.far=250
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.firetruckReady()")
 		while not bool(JavaScriptBridge.eval("window.firetruckStarted === true")):

@@ -2,7 +2,6 @@ shader_type spatial;
 // One molded-looking fire: rounded tongues melt into a single body, and small
 // pieces stretch out of its top, pinch off and shrink away as they rise.
 render_mode unshaded, cull_back, shadows_disabled;
-uniform float clock = 0.0;
 uniform float power : hint_range(0.0, 1.0) = 1.0;
 uniform float cooling : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 core : source_color = vec4(1.0, .93, .55, 1.0);
@@ -24,35 +23,31 @@ float join(float a,float b,float k) {
 	return min(a,b)-h*h*k*.25;
 }
 
+// Where each tongue stands and how tall it is right now, then its girth, how
+// far it has shrunk, and the two swings of its sway. ToyFire works these out
+// once a frame; working them out for every step of every ray was wasteful.
+uniform vec4 feet[11];
+uniform vec4 moods[11];
+
 // Rounded foot, belly a third of the way up, and a soft pointed tip that sways.
-float tongue(vec3 p,vec3 foot,float height,float radius,float seed) {
-	float h=clamp((p.y-foot.y)/height,0.0,1.0);
-	float swing=h*h*height;
-	vec2 centre=foot.xz*(1.0+.12*h-.42*h*h)+vec2(sin(clock*4.3+seed*2.4-h*2.6),cos(clock*3.6+seed*3.1-h*2.3))*.13*swing;
-	float belly=radius*2.6*sqrt(h+.0004)*(1.0-h);
-	vec2 q=vec2(length(p.xz-centre)-belly,abs(p.y-foot.y-height*.5)-height*.5);
-	return length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0);
+float tongue(vec3 p,vec4 foot,vec4 mood) {
+	float h=clamp((p.y-foot.y)/foot.w,0.0,1.0);
+	vec2 centre=foot.xz*(1.0+.12*h-.42*h*h)+vec2(sin(mood.z-h*2.6),cos(mood.w-h*2.3))*(.13*h*h*foot.w);
+	float belly=mood.x*2.6*sqrt(h+.0004)*(1.0-h);
+	vec2 q=vec2(length(p.xz-centre)-belly,abs(p.y-foot.y-foot.w*.5)-foot.w*.5);
+	return length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0)+mood.y;
 }
 
 float fire(vec3 p) {
 	float size=mix(.34,1.0,power);
 	vec3 squash=vec3(size*(1.0+cooling*.10),size*(1.0-cooling*.22),size*(1.0+cooling*.10));
 	p/=squash;
-	float d=tongue(p,vec3(0.0,-.30,0.0),1.98+.16*sin(clock*5.1),.34,0.0);
-	for(int i=0;i<5;i++) {
-		float n=float(i);
-		float a=n*1.2566+.35;
-		float height=1.26+.26*sin(n*2.3)+.24*sin(clock*(4.4+n*.37)+n*1.9);
-		d=join(d,tongue(p,vec3(cos(a)*.40,-.24,sin(a)*.40),height,.25,n+1.0),.13);
-	}
-	for(int i=0;i<5;i++) {
-		float n=float(i);
-		float t=fract(clock*.62+n*.2+.07*sin(n*5.0));
-		float a=n*2.4+.8;
-		float grow=smoothstep(0.0,.30,t);
-		float fade=1.0-smoothstep(.45,1.0,t);
-		vec3 foot=vec3(cos(a)*.27*(1.0-t*.55),.45+1.90*t,sin(a)*.27*(1.0-t*.55));
-		d=join(d,tongue(p,foot,(.30+.42*fade)*(.4+.6*grow),.23*grow*fade,n+7.0)+.02*(1.0-grow*fade),.13);
+	float d=tongue(p,feet[0],moods[0]);
+	for(int i=1;i<11;i++) {
+		// A tongue well above or below adds nothing to the blend here.
+		float clear=max(feet[i].y-p.y,p.y-feet[i].y-feet[i].w);
+		if(clear>d+.13) continue;
+		d=join(d,tongue(p,feet[i],moods[i]),.13);
 	}
 	return d*squash.y;
 }
@@ -62,26 +57,9 @@ float along(vec3 p) {
 	p/=mix(.34,1.0,power);
 	float total=.0001;
 	float sum=0.0;
-	for(int i=0;i<10;i++) {
-		float n=float(i);
-		float a; vec3 foot; float height; float radius; float seed;
-		if(i<5) {
-			a=n*1.2566+.35;
-			foot=vec3(cos(a)*.40,-.24,sin(a)*.40);
-			height=1.26+.26*sin(n*2.3)+.24*sin(clock*(4.4+n*.37)+n*1.9);
-			radius=.25; seed=n+1.0;
-		} else {
-			n-=5.0;
-			float t=fract(clock*.62+n*.2+.07*sin(n*5.0));
-			float grow=smoothstep(0.0,.30,t);
-			float fade=1.0-smoothstep(.45,1.0,t);
-			a=n*2.4+.8;
-			foot=vec3(cos(a)*.27*(1.0-t*.55),.45+1.90*t,sin(a)*.27*(1.0-t*.55));
-			height=(.30+.42*fade)*(.4+.6*grow);
-			radius=.23*grow*fade; seed=n+7.0;
-		}
-		float w=exp(-max(0.0,tongue(p,foot,height,radius,seed))*22.0);
-		sum+=w*clamp((p.y-foot.y)/height,0.0,1.0);
+	for(int i=1;i<11;i++) {
+		float w=exp(-max(0.0,tongue(p,feet[i],moods[i])-moods[i].y)*22.0);
+		sum+=w*clamp((p.y-feet[i].y)/feet[i].w,0.0,1.0);
 		total+=w;
 	}
 	return sum/total;
@@ -93,18 +71,18 @@ void fragment() {
 	float nearest=1e3;
 	vec3 best=p;
 	float pixel=max(length(dFdx(VERTEX.xy)),length(dFdy(VERTEX.xy)));
-	for(int i=0;i<44;i++) {
+	for(int i=0;i<30;i++) {
 		float d=fire(p);
 		if(d<nearest) { nearest=d; best=p; }
 		if(d<.004) break;
-		travelled+=max(d*.62,.006);
+		travelled+=max(d*.74,.008);
 		p=local+ray*travelled;
 		if(p.y<-.12 || any(greaterThan(abs(p.xz),vec2(1.02))) || p.y>3.05) break;
 	}
 	float cover=1.0-smoothstep(.004,.004+pixel*1.5,nearest);
 	if(cover<.02) discard;
 	vec2 e=vec2(.012,0.0);
-	float here=fire(best);
+	float here=nearest;
 	vec3 normal=normalize(vec3(fire(best+e.xyy)-here,fire(best+e.yxy)-here,fire(best+e.yyx)-here)+vec3(1e-5));
 	float facing=clamp(dot(normal,-ray),0.0,1.0);
 	float height=clamp(best.y/(1.75*mix(.40,1.0,power)),0.0,1.25);
