@@ -115,6 +115,9 @@ func _ready() -> void:
 	# Frame-driven scenery and camera are not physics-interpolated a second time.
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_setup_input()
+	var prop_watch:=PropWatch.new()
+	prop_watch.game=self
+	add_child(prop_watch)
 	controls=ControlPrompts.new()
 	add_child(controls)
 	_setup_light()

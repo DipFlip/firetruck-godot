@@ -8,8 +8,11 @@ static var cylinder_meshes: Dictionary = {}
 static var molded_meshes: Dictionary = {}
 static var effect_shaders: Dictionary = {}
 static var bake_scenery:=false
+static var baked_files: Dictionary={}
 static var toy_materials: Dictionary={}
 static var softened_materials: Dictionary={}
+static var welded_meshes: Dictionary={}
+static var welded_finishes: Dictionary={}
 
 static func model(path: String, parent: Node3D) -> Node3D:
 	var optimized: String="res://assets/scenery/"+path.get_file().get_basename()+".scn"
@@ -1073,8 +1076,8 @@ static func small_arrival(node: Node3D, size: Vector3) -> bool:
 
 static func assembly_ink(node: MeshInstance3D, root: Node3D) -> Vector3:
 	var owner:=assembly_owner(node,root)
-	var inverse:=root.global_transform.affine_inverse()
-	var at: Vector3=inverse*(owner.global_position if owner else node.global_position)
+	var subject: Node3D=owner if owner else node
+	var at:=Vector3.ZERO if subject==root else placement(subject,root).origin
 	var size: Vector3=node.global_basis*node.mesh.get_aabb().size
 	if node.has_meta("toy_pivot"): at=node.get_meta("toy_pivot")
 	var kind:=2 if owner and owner.get_meta("toy_arrival","")=="grow" or node.has_meta("assembly_group") else 3
@@ -1092,13 +1095,13 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 	_collect_fixed(root,excluded,meshes)
 	if cache_name.is_empty(): cache_name=root.get_script().resource_path.get_file().get_basename()
 	var cache_path: String="res://assets/scenery/"+cache_name+".scn"
-	var signature: Array=["toy-arrival-vertices-v4"]
+	var signature: Array=["toy-arrival-vertices-v9"]
 	for node in meshes:
 		var palette: Array=[]
 		for surface in node.mesh.get_surface_count():
 			var paint: Material=node.get_active_material(surface)
 			palette.append([paint.albedo_color,paint.roughness,paint.metallic,paint.transparency] if paint is StandardMaterial3D else paint.resource_path if paint else "")
-		signature.append([node.mesh.resource_path,str(node.mesh.get_aabb()),str(palette),node.cast_shadow,str(root.global_transform.affine_inverse()*node.global_transform),assembly_ink(node,root)])
+		signature.append([node.mesh.resource_path,str(node.mesh.get_aabb()),str(palette),node.cast_shadow,_rounded(placement(node,root)),(assembly_ink(node,root)*100).round()+Vector3.ZERO])
 	var fingerprint:=var_to_bytes(signature).hex_encode().sha256_text()
 	if not bake_scenery and ResourceLoader.exists(cache_path):
 		var cached: Node3D=load(cache_path).instantiate()
@@ -1116,7 +1119,6 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 	var tinted: Dictionary={}
 	var material_keys: Dictionary={}
 	var tinted_materials: Dictionary={}
-	var inverse:=root.global_transform.affine_inverse()
 	for node in meshes:
 		var source: ArrayMesh
 		if node.mesh is ArrayMesh: source=node.mesh
@@ -1127,7 +1129,7 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 				converted[node.mesh]=array_mesh
 			source=converted[node.mesh]
 		else: continue
-		var transform:=inverse*node.global_transform
+		var transform:=placement(node,root)
 		var p:=transform.origin
 		var cell:=Vector2i(floori(p.x/16),floori(p.z/16))
 		for surface in node.mesh.get_surface_count():
@@ -1161,8 +1163,9 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 				surface_index=0
 				material=tinted_materials[material]
 			if not material_keys.has(material): material_keys[material]=_material_signature(material)
-			var key:="%s/%s/%s/%s" % [material_keys[material],surface_mesh.surface_get_format(surface_index),node.cast_shadow,cell]
-			if not groups.has(key): groups[key]={"material":material,"shadow":node.cast_shadow,"parts":[]}
+			var plain:=_untextured(material)
+			var key:="%s/%s/%s/%s" % [material_keys[material],"plain" if plain else str(surface_mesh.surface_get_format(surface_index)),node.cast_shadow,cell]
+			if not groups.has(key): groups[key]={"material":material,"shadow":node.cast_shadow,"plain":plain,"parts":[]}
 			groups[key].parts.append({"node":node,"mesh":surface_mesh,"surface":surface_index,"original_surface":surface,"transform":transform,"ink":assembly_ink(node,root)})
 	var merged: Dictionary={}
 	var eligible: Dictionary={}
@@ -1173,15 +1176,23 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 		if parts.is_empty(): continue
 		var builder:=SurfaceTool.new()
 		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for part in parts: _append_transformed(builder,part.mesh,part.surface,part.transform,part.ink)
+		for part in parts: _append_transformed(builder,part.mesh,part.surface,part.transform,part.ink,group.plain)
 		builder.set_material(group.material)
 		var batch:=MeshInstance3D.new()
 		batch.name="FixedSceneryBatch"
 		batch.set_meta("assembly_vertices",true)
 		var importer:=ImporterMesh.new()
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,builder.commit_to_arrays(),[],{},group.material)
+		var joined:=builder.commit_to_arrays()
+		if bake_scenery:
+			var expected:=0
+			for part in parts:
+				var corners: int=part.mesh.surface_get_array_index_len(part.surface)
+				expected+=corners if corners>0 else part.mesh.surface_get_array_len(part.surface)
+			var kept: int=joined[Mesh.ARRAY_INDEX].size() if joined[Mesh.ARRAY_INDEX] else joined[Mesh.ARRAY_VERTEX].size()
+			if kept!=expected: push_error("%s lost %d triangles while joining toys"%[cache_name,(expected-kept)/3])
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,joined,[],{},group.material)
 		importer.generate_lods(60,25,[])
-		batch.mesh=importer.get_mesh()
+		batch.mesh=_packed(importer,group.plain)
 		batch.cast_shadow=group.shadow
 		root.add_child(batch)
 		batches.append(batch)
@@ -1209,13 +1220,115 @@ static func merge_fixed_geometry(root: Node3D, excluded: Array[Node3D], cache_na
 		scene.pack(baked)
 		var error:=ResourceSaver.save(scene,cache_path,ResourceSaver.FLAG_COMPRESS)
 		assert(error==OK,"Could not bake scenery: "+cache_path)
+		if baked_files.has(cache_path) and baked_files[cache_path]!=fingerprint: push_warning("Two different toys share the batch "+cache_name)
+		baked_files[cache_path]=fingerprint
 		baked.free()
 	return merged.size()
 
+# A part's place inside its toy. Going through world coordinates instead adds
+# rounding noise that varies with where the toy stands, so copies of one toy
+# never matched each other's prebuilt batch.
+static func placement(node: Node3D, root: Node3D) -> Transform3D:
+	var result:=node.transform
+	var ancestor:=node.get_parent() as Node3D
+	while ancestor and ancestor!=root:
+		result=ancestor.transform*result
+		ancestor=ancestor.get_parent() as Node3D
+	return result
+
+static func _rounded(place: Transform3D) -> Array:
+	# Adding zero turns -0 into 0, which would print differently.
+	return [(place.basis.x*1000).round()+Vector3.ZERO,(place.basis.y*1000).round()+Vector3.ZERO,(place.basis.z*1000).round()+Vector3.ZERO,(place.origin*1000).round()+Vector3.ZERO]
+
+# Small moving toys (birds, butterflies, cars) are sculpted from many pieces,
+# and each piece costs a draw plus another for its shadow. Weld the pieces that
+# never move against each other; colours go into the vertices, so one pivot
+# needs one draw per finish. Toys built alike share the welded mesh.
+static func weld_parts(root: Node3D, apart: Array[Node3D]=[]) -> void:
+	var groups: Dictionary={}
+	_gather_parts(root,Transform3D.IDENTITY,apart,groups)
+	for group in groups.values():
+		if group.parts.size()<2: continue
+		var key:=""
+		for part in group.parts: key+="%d/%s/%s;"%[part.node.mesh.get_instance_id(),part.color.to_html(),_rounded(part.place)]
+		if not welded_meshes.has(key): welded_meshes[key]=_weld(group.parts)
+		var welded:=MeshInstance3D.new()
+		welded.name="WeldedParts"
+		welded.mesh=welded_meshes[key]
+		welded.material_override=group.material
+		welded.cast_shadow=group.shadow
+		root.add_child(welded)
+		for part in group.parts:
+			part.node.mesh=null
+			part.node.layers=0
+		for part in group.parts:
+			if is_instance_valid(part.node) and part.node.find_children("*","Node3D",true,false).all(func(child): return child is MeshInstance3D and child.mesh==null): part.node.free()
+
+static func _gather_parts(node: Node3D, place: Transform3D, apart: Array[Node3D], groups: Dictionary) -> void:
+	for child in node.get_children():
+		if not child is Node3D or child in apart or child is CollisionObject3D or not child.visible: continue
+		var at: Transform3D=place*child.transform
+		_gather_parts(child,at,apart,groups)
+		if not child is MeshInstance3D or not child.mesh or child.layers==0 or child.mesh.get_surface_count()!=1: continue
+		var paint:=child.get_active_material(0) as StandardMaterial3D
+		if not paint or paint.vertex_color_use_as_albedo or paint.albedo_texture or paint.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+		var finish: String=str([paint.roughness,paint.metallic,paint.metallic_specular,paint.clearcoat_enabled,paint.clearcoat,paint.clearcoat_roughness,paint.emission_enabled,paint.emission,paint.emission_energy_multiplier,paint.cull_mode,paint.shading_mode])
+		if not welded_finishes.has(finish):
+			var painted:=paint.duplicate() as StandardMaterial3D
+			painted.albedo_color=Color.WHITE
+			painted.vertex_color_use_as_albedo=true
+			painted.vertex_color_is_srgb=true
+			welded_finishes[finish]=painted
+		var key:="%s/%d"%[finish,child.cast_shadow]
+		if not groups.has(key): groups[key]={"material":welded_finishes[finish],"shadow":child.cast_shadow,"parts":[]}
+		groups[key].parts.append({"node":child,"color":paint.albedo_color,"place":at})
+
+static func _weld(parts: Array) -> ArrayMesh:
+	var vertices:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var colours:=PackedColorArray()
+	var indices:=PackedInt32Array()
+	for part in parts:
+		var arrays: Array=part.node.mesh.surface_get_arrays(0)
+		var first:=vertices.size()
+		var place: Transform3D=part.place
+		vertices.append_array(place*(arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		var normal_basis:=place.basis.inverse().transposed()
+		var directions: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+		for i in directions.size(): directions[i]=(normal_basis*directions[i]).normalized()
+		normals.append_array(directions)
+		var paint:=PackedColorArray()
+		paint.resize(directions.size())
+		paint.fill(part.color)
+		colours.append_array(paint)
+		var order: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		for i in order.size(): order[i]+=first
+		indices.append_array(order)
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_COLOR]=colours
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
 # SurfaceTool.append_from applies the same basis to normals as positions.
 # Thin paving and nonuniform building parts need inverse-transpose normals.
-static func _append_transformed(builder: SurfaceTool, mesh: ArrayMesh, surface: int, transform: Transform3D, ink: Vector3) -> void:
+static func _append_transformed(builder: SurfaceTool, mesh: ArrayMesh, surface: int, transform: Transform3D, ink: Vector3, plain: bool) -> void:
 	var arrays:=mesh.surface_get_arrays(surface)
+	if plain:
+		# Without textures nothing reads tangents. The UVs go once they have
+		# kept flat faces and rounded edges apart in the simplified levels.
+		arrays[Mesh.ARRAY_TANGENT]=null
+		if arrays[Mesh.ARRAY_TEX_UV]==null:
+			var blank:=PackedVector2Array()
+			blank.resize(arrays[Mesh.ARRAY_VERTEX].size())
+			arrays[Mesh.ARRAY_TEX_UV]=blank
+		# Hand-built canvas and ground have no triangle list. SurfaceTool drops
+		# such a piece without a word when its neighbours do have one.
+		if arrays[Mesh.ARRAY_INDEX]==null or arrays[Mesh.ARRAY_INDEX].is_empty(): arrays[Mesh.ARRAY_INDEX]=PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
 	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
 	var normal_basis:=transform.basis.inverse().transposed()
@@ -1244,6 +1357,35 @@ static func _append_transformed(builder: SurfaceTool, mesh: ArrayMesh, surface: 
 	var transformed:=ArrayMesh.new()
 	transformed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	builder.append_from(transformed,0,Transform3D.IDENTITY)
+
+# Packed vertices are half the size, to download and to draw. Sixteen bits
+# across one neighbourhood still place a vertex within 0.3 mm.
+static func _packed(importer: ImporterMesh, plain: bool) -> ArrayMesh:
+	var arrays:=importer.get_surface_arrays(0)
+	if plain: arrays[Mesh.ARRAY_TEX_UV]=null
+	var lods: Dictionary={}
+	for i in importer.get_surface_lod_count(0): lods[importer.get_surface_lod_size(0,i)]=importer.get_surface_lod_indices(0,i)
+	return packed_mesh(arrays,lods,importer.get_surface_material(0))
+
+# The packed format can turn a normal that is almost, but not exactly, upright
+# the wrong way round. Read the result back and keep full precision if it did.
+static func packed_mesh(arrays: Array, lods: Dictionary, material: Material) -> ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods,Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	var before: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	var after: PackedVector3Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	for i in before.size():
+		if before[i].dot(after[i])>.999: continue
+		mesh=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
+		break
+	mesh.surface_set_material(0,material)
+	return mesh
+
+static func _untextured(material: StandardMaterial3D) -> bool:
+	for slot in BaseMaterial3D.TEXTURE_MAX:
+		if material.get_texture(slot): return false
+	return not material.normal_enabled and not material.anisotropy_enabled
 
 static func _material_signature(material: StandardMaterial3D) -> String:
 	var values: Array=[]

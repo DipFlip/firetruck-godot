@@ -95,6 +95,8 @@ func set_strength(level: int) -> void:
 		if not is_instance_valid(source.part): continue
 		source.part.layers=0 if level>0 else source.layers
 		source.part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level>0 else source.shadow
+	# Trees and hydrants have no joints to follow.
+	set_process(level>0 and skeleton!=null)
 	_update_pose()
 
 func _process(_dt: float) -> void:

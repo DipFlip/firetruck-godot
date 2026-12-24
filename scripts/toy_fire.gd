@@ -173,6 +173,9 @@ func _process(dt: float) -> void:
 		puff.mesh.look_at(game.camera.global_position)
 		TownProps.effect_opacity(puff.mesh,minf(1,(1.15-puff.life)*8)*maxf(0,puff.life)*.58)
 		if puff.life<=0: puff.mesh.hide(); steam.remove_at(i)
+	fire_light.light_energy=(.5+sin(time*14)*.1)*intensity
+	# A fire burning across town keeps its smoke and sparks where they were.
+	if intensity>0 and not TownProps.near_view(game.camera,global_position,14): return
 	# Smoke gathers above the body, so it never greys out the flames.
 	var smoke_foot:=seat.y+burn_size.y*1.5
 	for i in smoke.size():
@@ -183,4 +186,3 @@ func _process(dt: float) -> void:
 		smoke[i].look_at(game.camera.global_position)
 		smoke[i].visible=intensity>0
 	_move_sparks(dt)
-	fire_light.light_energy=(.5+sin(time*14)*.1)*intensity

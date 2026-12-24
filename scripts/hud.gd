@@ -56,6 +56,9 @@ var hud_group: Control
 var portrait_atlas := preload("res://assets/portraits/neighbours.png")
 var winter_portrait_atlas := preload("res://assets/portraits/winter_neighbours.png")
 var shown_water := 1.0
+var drawn_picture: Array=[]
+var drawn_overlay: Array=[]
+var gauge: Control
 var water_activity:=0.0
 var water_empty_time:=0.0
 var water_gauge_scale:=1.0
@@ -154,6 +157,17 @@ func _ready() -> void:
 	bold=FontVariation.new()
 	bold.base_font=regular.base_font
 	bold.variation_opentype={"weight":850.0}
+	# The gauge is its own layer beneath the moving arrow, map and reticle, so
+	# those can animate without the gauge being rebuilt every frame.
+	gauge=Control.new()
+	gauge.name="WaterGauge"
+	gauge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gauge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	gauge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	gauge.show_behind_parent=true
+	gauge.draw.connect(func():
+		if game and game.truck: _draw_water(gauge))
+	add_child(gauge)
 	hud_group=Control.new()
 	add_child(hud_group)
 	hud_group.hide()
@@ -652,7 +666,20 @@ func _process(dt: float) -> void:
 		if not talking and auto_close_delay>=0:
 			radio_idle+=dt
 			if radio_idle>auto_close_delay and advance_text(): game.end_dialogue()
-	queue_redraw()
+	# A settled gauge looks the same every frame, so keep its drawing until
+	# the water or layout changes.
+	var warning: float=time if game.truck.water<20 else 0.0
+	var picture: Array=[size,touch_mode,snappedf(shown_water,.0005),snappedf(water_gauge_scale,.0005),water_gauge_offset,water_entrance_scale,warning]
+	if picture!=drawn_picture:
+		drawn_picture=picture
+		gauge.queue_redraw()
+	var overlay: Array=[size,touch_mode,touch_portrait,game.paused,cinematic,_overlay_animates()]
+	if overlay[-1] or overlay!=drawn_overlay:
+		drawn_overlay=overlay
+		queue_redraw()
+
+func _overlay_animates() -> bool:
+	return map_open or game.phone_ringing() or (game.dialogue_active and dialogue_panel.phone_mode) or game.navigation_active() or (game.truck.mouse_aiming and not touch_mode)
 
 func on_empty_spray() -> void:
 	water_empty_time=.45
@@ -660,7 +687,7 @@ func on_empty_spray() -> void:
 func reset_water_entrance() -> void:
 	water_entrance_clock=0
 	water_entrance_scale=0
-	queue_redraw()
+	if gauge: gauge.queue_redraw()
 
 static func water_entrance_ease(progress: float) -> float:
 	if progress<=0: return 0
@@ -739,7 +766,6 @@ func _make_syllables() -> void:
 
 func _draw() -> void:
 	if not game or not game.truck: return
-	_draw_water()
 	if (game.intro and game.intro.active) or (game.travel and game.travel.active): return
 	if not game.paused:
 		# Only the full town map (Tab / north button); no always-on minimap.
@@ -770,32 +796,32 @@ func _phone_center() -> Vector2:
 		return Vector2(size.x-52,80+dialogue_panel.size.y+51)
 	return get_viewport_rect().size-Vector2(66,76)
 
-func _draw_water() -> void:
+func _draw_water(canvas: Control) -> void:
 	if water_entrance_scale<=.001: return
 	var center:=Vector2(size.x*.5,45)+water_gauge_offset
 	var gauge_scale:=minf(1,(size.x-148)/344) if touch_mode else 1.0
-	draw_set_transform(center,0,Vector2.ONE*gauge_scale*water_gauge_scale*water_entrance_scale)
+	canvas.draw_set_transform(center,0,Vector2.ONE*gauge_scale*water_gauge_scale*water_entrance_scale)
 	center=Vector2.ZERO
 	var rect:=Rect2(center+Vector2(-172,-25),Vector2(344,50))
-	draw_style_box(style(PAPER,24),rect)
+	canvas.draw_style_box(style(PAPER,24),rect)
 	var inside:=Rect2(center+Vector2(-115,-13),Vector2(264,26))
-	draw_style_box(style(Color("284654"),12,false),inside)
+	canvas.draw_style_box(style(Color("284654"),12,false),inside)
 	var fill:=inside.grow(-4)
 	fill.size.x*=clampf(shown_water,0,1)
 	if fill.size.x>.5:
 		var s:=style(TEAL,7,false)
 		s.set_border_width_all(0)
-		draw_style_box(s,fill)
+		canvas.draw_style_box(s,fill)
 		var shine:=fill.grow(-3)
 		shine.size.y=4
-		if shine.size.x>0: draw_line(shine.position+Vector2(0,2),shine.position+Vector2(shine.size.x,2),Color("b8eef2"),3,true)
+		if shine.size.x>0: canvas.draw_line(shine.position+Vector2(0,2),shine.position+Vector2(shine.size.x,2),Color("b8eef2"),3,true)
 	var drop_center:=center+Vector2(-144,0)
-	draw_circle(drop_center,18,INK,true,-1,true)
-	_drop(drop_center,12,Color("92e0ea") if shown_water>.15 else ORANGE)
+	canvas.draw_circle(drop_center,18,INK,true,-1,true)
+	_drop(canvas,drop_center,12,Color("92e0ea") if shown_water>.15 else ORANGE)
 	if game.truck.water<20:
-		draw_arc(drop_center,21,-PI/2,PI*1.5,40,Color(ORANGE,.5+sin(time*4)*.25),2,true)
+		canvas.draw_arc(drop_center,21,-PI/2,PI*1.5,40,Color(ORANGE,.5+sin(time*4)*.25),2,true)
 
-	draw_set_transform(Vector2.ZERO)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_navigation() -> void:
 	var screen: Vector2=game.camera.unproject_position(game.objective()+Vector3.UP*1.6)
@@ -811,8 +837,8 @@ func _draw_navigation() -> void:
 	draw_colored_polygon(arrow,ORANGE)
 	draw_line(pos+dir*9,pos-dir*1,Color("ffd0c0"),2,true)
 
-func _drop(pos: Vector2, radius: float, color: Color) -> void:
-	draw_texture_rect(WATER_DROP,Rect2(pos-Vector2.ONE*radius,Vector2.ONE*radius*2),false,color)
+func _drop(canvas: Control, pos: Vector2, radius: float, color: Color) -> void:
+	canvas.draw_texture_rect(WATER_DROP,Rect2(pos-Vector2.ONE*radius,Vector2.ONE*radius*2),false,color)
 
 func _draw_map() -> void:
 	if game.travel and game.travel.in_race:

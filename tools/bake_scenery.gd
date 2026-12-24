@@ -17,6 +17,13 @@ func run() -> void:
 		tree.free()
 	var game=load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
+	# Every .scn here comes from this script. Batches of renamed or removed toys
+	# would otherwise stay in the download for good.
+	for file in DirAccess.get_files_at("res://assets/scenery"):
+		var path:="res://assets/scenery/"+file
+		if file.get_extension()=="scn" and not TownProps.baked_files.has(path):
+			DirAccess.remove_absolute(path)
+			print("REMOVED UNUSED BATCH: ",file)
 	print("BAKED SCENERY: ",game.merged_scenery," source meshes")
 	for player in [game.audio,game.music,game.water_audio]:
 		if player:

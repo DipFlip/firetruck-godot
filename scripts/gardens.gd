@@ -100,6 +100,7 @@ func _butterfly(center: Vector3, color: Color, index: int) -> void:
 		TownProps.ball(wing,Vector3(side*.14,0,-.07),Vector3(.28,.025,.25),color)
 		TownProps.ball(wing,Vector3(side*.11,0,.08),Vector3(.20,.025,.19),color.lightened(.18))
 		TownProps.ball(wing,Vector3(side*.19,.017,-.09),Vector3(.07,.025,.075),Color("fff9eb"))
+		TownProps.weld_parts(wing)
 		wings.append(wing)
 	butterflies.append({"node":butterfly,"wings":wings,"center":center,"phase":index*1.37})
 

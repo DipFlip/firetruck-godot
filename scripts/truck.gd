@@ -56,6 +56,11 @@ var brake_holding:=false
 var previous_velocity := Vector3.ZERO
 var suspension_velocity := 0.0
 var suspension_offset := 0.0
+var tire_ray: PhysicsRayQueryParameters3D
+var tire_age:=PackedInt32Array([99,99,99,99,99,99])
+var tire_center:=PackedVector3Array([Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO])
+var tire_forward:=tire_center.duplicate()
+var tire_height:=PackedFloat32Array([0,0,0,0,0,0])
 var suspension_grounded := false
 var jump_pitch := 0.0
 var jump_pitch_velocity := 0.0
@@ -143,6 +148,9 @@ func _ready() -> void:
 	add_child(visual)
 	var model:=preload("res://assets/models/engine_body.glb").instantiate()
 	visual.add_child(model)
+	# One prebuilt batch per finish instead of a draw for every paint colour.
+	TownProps.apply_toy_finish(model)
+	TownProps.merge_fixed_geometry(model,[],"engine_body")
 	_setup_body_squash(model)
 	# Tires follow the airborne attitude, but stay on the road when the body
 	# compresses over them. Neither pose changes the rigid collision supports.
@@ -160,6 +168,7 @@ func _ready() -> void:
 			steer.add_child(spin)
 			var tire:=preload("res://assets/models/wheel.glb").instantiate()
 			spin.add_child(tire)
+			TownProps.merge_fixed_geometry(tire,[],"engine_wheel")
 			if side<0: tire.rotation.y=PI
 			wheels.append(spin)
 			wheel_steers.append(steer)
@@ -173,6 +182,7 @@ func _ready() -> void:
 	TownProps.cylinder(cannon,Vector3.ZERO,0.3,0.3,Color("fff0c9"))
 	TownProps.box(cannon,Vector3(0,0,-0.55),Vector3(0.24,0.24,1.1),Color("577584"))
 	TownProps.box(cannon,Vector3(0,0,-1.05),Vector3(0.36,0.35,0.24),Color("a6eef0"))
+	TownProps.weld_parts(cannon)
 	var water_mesh:=SphereMesh.new()
 	water_mesh.radial_segments=12
 	water_mesh.rings=6
@@ -500,6 +510,43 @@ func _emit_empty_sputter() -> void:
 		var velocity:=linear_velocity+spray_direction*randf_range(2.5,4.0)+side*randf_range(-.9,.9)+Vector3.UP*randf_range(.8,1.6)
 		_spawn_drop(spray_direction,velocity,randf_range(.40,.52),0.0,true,2.2)
 
+# Height a tire must reach to clear the fixed ground under it.
+func _tire_height(i: int, axle: Node3D, center: Vector3) -> float:
+	var forward:=(-axle.global_basis.z*Vector3(1,0,1)).normalized()
+	# The ground is fixed, so a tire that has not moved keeps its last answer.
+	# Look again now and then in case the paving itself has changed.
+	tire_age[i]+=1
+	if tire_age[i]<12 and center.is_equal_approx(tire_center[i]) and forward.is_equal_approx(tire_forward[i]): return tire_height[i]
+	tire_age[i]=0
+	tire_center[i]=center
+	tire_forward[i]=forward
+	if not tire_ray:
+		tire_ray=PhysicsRayQueryParameters3D.new()
+		tire_ray.collision_mask=9
+		tire_ray.exclude=[get_rid()]
+	var space:=get_world_3d().direct_space_state
+	var side: Vector3=(axle.global_basis.x*Vector3(1,0,1)).normalized()
+	var tire_y: float=-INF
+	# Sample the curved tread ahead/behind and both sidewalls too. This
+	# starts the roll onto a curb before the tire's centre crosses its edge.
+	for j in 5:
+		var sample:=center
+		match j:
+			1: sample+=forward*.24
+			2: sample-=forward*.24
+			3: sample+=side*.13
+			4: sample-=side*.13
+		tire_ray.from=sample+Vector3.UP*.7
+		tire_ray.to=sample+Vector3.DOWN*1.25
+		var hit:=space.intersect_ray(tire_ray)
+		# Tires follow fixed ground, curbs and ramps. Loose props, traffic
+		# and the train are pushed by the chassis instead of climbed.
+		if not hit or hit.collider is RigidBody3D: continue
+		var radius:=.4386 if j==1 or j==2 else .50
+		tire_y=maxf(tire_y,hit.position.y+radius/maxf(.7,hit.normal.y)+.012)
+	tire_height[i]=tire_y
+	return tire_y
+
 func _update_suspension(dt: float, acceleration_local: Vector3, forward_speed: float) -> void:
 	# Contact is tighter than the forgiving gameplay jump probe, so impact
 	# compression happens at the road rather than while still falling toward it.
@@ -551,22 +598,7 @@ func _update_suspension(dt: float, acceleration_local: Vector3, forward_speed: f
 			if touching or correction>0:
 				axle.global_position=center+Vector3.UP*minf(correction,WHEEL_LIFT_LIMIT)
 			continue
-		var forward:=(-axle.global_basis.z*Vector3(1,0,1)).normalized()
-		var side: Vector3=(axle.global_basis.x*Vector3(1,0,1)).normalized()
-		var tire_y: float=-INF
-		# Sample the curved tread ahead/behind and both sidewalls too. This
-		# starts the roll onto a curb before the tire's centre crosses its edge.
-		var samples: Array[Vector3]=[Vector3.ZERO,forward*.24,-forward*.24,side*.13,-side*.13]
-		for j in samples.size():
-			var sample:=center+samples[j]
-			var query:=PhysicsRayQueryParameters3D.create(sample+Vector3.UP*.7,sample+Vector3.DOWN*1.25,9,[get_rid()])
-			var hit:=get_world_3d().direct_space_state.intersect_ray(query)
-			# Tires follow fixed ground, curbs and ramps. Loose props, traffic
-			# and the train are pushed by the chassis instead of climbed.
-			if not hit or hit.collider is RigidBody3D: continue
-			var radius:=.4386 if j==1 or j==2 else .50
-			tire_y=maxf(tire_y,hit.position.y+radius/maxf(.7,hit.normal.y)+.012)
-		var correction: float=minf(tire_y-center.y,WHEEL_LIFT_LIMIT)
+		var correction: float=minf(_tire_height(i,axle,center)-center.y,WHEEL_LIFT_LIMIT)
 		if correction>0 or (touching and correction>-.22):
 			axle.global_position=center+Vector3.UP*correction
 	_bump_stop()
@@ -601,7 +633,7 @@ func body_point(point: Vector3) -> Vector3:
 	return point
 
 func _setup_body_squash(node: Node3D) -> void:
-	if node is MeshInstance3D:
+	if node is MeshInstance3D and node.layers!=0:
 		var body_from_mesh:=visual.global_transform.affine_inverse()*node.global_transform
 		for surface in node.mesh.get_surface_count():
 			var original: StandardMaterial3D=TownProps.toy_finish(node.get_active_material(surface))
@@ -610,6 +642,7 @@ func _setup_body_squash(node: Node3D) -> void:
 			material.set_shader_parameter("paint",original.albedo_color)
 			material.set_shader_parameter("roughness",original.roughness)
 			material.set_shader_parameter("metal",original.metallic)
+			material.set_shader_parameter("use_vertex_paint",original.vertex_color_use_as_albedo)
 			material.set_shader_parameter("body_from_mesh",body_from_mesh)
 			material.set_shader_parameter("mesh_from_body",body_from_mesh.affine_inverse())
 			node.set_surface_override_material(surface,material)

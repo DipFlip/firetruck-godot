@@ -5,6 +5,8 @@ var game: Node3D
 var cars: Array[Dictionary]=[]
 var walkers: Array[Dictionary]=[]
 var birds: Array[Dictionary]=[]
+var guarded: Array[Dictionary]=[]
+var guarded_ready:=false
 var time:=0.0
 var ground_birds: Array[Dictionary]=[]
 const BIRD_FLEE_RADIUS:=9.5
@@ -124,7 +126,9 @@ func _car(path: Array, color: Color, index: int) -> void:
 			var tire:=TownProps.cylinder(wheel,Vector3.ZERO,.34,.19,Color("435152"))
 			tire.rotation.z=PI/2
 			var hub:=TownProps.box(wheel,Vector3(side*.11,0,0),Vector3(.035,.36,.07),Color("d7d1b9"))
+			TownProps.weld_parts(wheel)
 			wheels.append(wheel)
+	TownProps.weld_parts(art,wheels)
 	var honk:=AudioStreamPlayer3D.new()
 	honk.stream=honk_stream
 	honk.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
@@ -140,6 +144,9 @@ func _physics_process(dt: float) -> void:
 		car.honk.stream_paused=game.paused
 	if game.paused: return
 	time+=dt
+	guarded=_find_protected_characters()
+	guarded_ready=true
+	var space:=get_world_3d().direct_space_state
 	for car in cars:
 		var body: RigidBody3D=car.node
 		car.wet_age+=dt
@@ -167,10 +174,14 @@ func _physics_process(dt: float) -> void:
 		if to_truck.length()<7 and to_truck.normalized().dot(direction)>.25: yield_now=true
 		# Sloped street decks are drivable ground, not stopped traffic. Keep their
 		# physical contacts, but omit them from the forward obstacle sensor.
-		var obstacles_exclude: Array[RID]=[body.get_rid()]
-		for ramp in game.ramps.ramps: obstacles_exclude.append(ramp.get_rid())
-		var query:=PhysicsRayQueryParameters3D.create(body.position+Vector3.UP*.7,body.position+Vector3.UP*.7+direction*4,3,obstacles_exclude)
-		if get_world_3d().direct_space_state.intersect_ray(query): yield_now=true
+		if not car.has("lane_ray"):
+			var obstacles_exclude: Array[RID]=[body.get_rid()]
+			for ramp in game.ramps.ramps: obstacles_exclude.append(ramp.get_rid())
+			car.lane_ray=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,3,obstacles_exclude)
+			car.tire_ray=PhysicsRayQueryParameters3D.create(Vector3.ZERO,Vector3.ZERO,9,[body.get_rid(),game.truck.get_rid()])
+		car.lane_ray.from=body.position+Vector3.UP*.7
+		car.lane_ray.to=body.position+Vector3.UP*.7+direction*4
+		if space.intersect_ray(car.lane_ray): yield_now=true
 		car.coast=maxf(0,car.coast-dt)
 		var planar:=Vector3(body.linear_velocity.x,0,body.linear_velocity.z)
 		car.speed=planar.length()
@@ -195,14 +206,16 @@ func _physics_process(dt: float) -> void:
 			# visible tires above it without changing the car's rigid collider.
 			wheel.position.y=.32
 			var center: Vector3=wheel.global_position
-			var support:=PhysicsRayQueryParameters3D.create(center+Vector3.UP*.5,center+Vector3.DOWN,9,[body.get_rid(),game.truck.get_rid()])
-			var road:=get_world_3d().direct_space_state.intersect_ray(support)
+			var support: PhysicsRayQueryParameters3D=car.tire_ray
+			support.from=center+Vector3.UP*.5
+			support.to=center+Vector3.DOWN
+			var road:=space.intersect_ray(support)
 			# A tire reaches a raised crossing before its hub does. Include its
 			# leading contact patch so the first frame at an edge stays clear.
 			var leading:=Vector3(body.linear_velocity.x,0,body.linear_velocity.z).normalized()*.36
 			support.from+=leading
 			support.to+=leading
-			var next_road:=get_world_3d().direct_space_state.intersect_ray(support)
+			var next_road:=space.intersect_ray(support)
 			if next_road and next_road.normal.y>.5 and (road.is_empty() or next_road.position.y>road.position.y): road=next_road
 			if road and road.normal.y>.5:
 				var clearance: Vector3=wheel.get_parent().to_local(Vector3(center.x,road.position.y+.355,center.z))
@@ -239,6 +252,7 @@ func _physics_process(dt: float) -> void:
 			walker.phase+=dt*6
 		person.position.y=.16+TownProps.pose_walk(person,walker.legs,walker.phase,not stop)
 		_keep_clear(person)
+	guarded_ready=false
 	_update_flying_birds()
 	_update_ground_birds(dt)
 
@@ -511,7 +525,12 @@ func _keep_clear(person: Node3D) -> void:
 	_keep_people_clear(person)
 	_keep_pool_clear(person)
 
+# None of these people move while the walkers take their step, so every walker
+# shares one list for that step.
 func _protected_characters() -> Array[Dictionary]:
+	return guarded if guarded_ready else _find_protected_characters()
+
+func _find_protected_characters() -> Array[Dictionary]:
 	var result: Array[Dictionary]=[]
 	for actor in game.town.people:
 		if is_instance_valid(actor) and actor.is_visible_in_tree():

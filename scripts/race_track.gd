@@ -991,7 +991,7 @@ func _person(parent: Node3D, at: Vector3, shirt: Color, walking: bool=false, wor
 	# Each moving limb/face remains one small batch, rather than separate meshes
 	# for hands, sleeves, shoes and eye highlights.
 	for part in moving_parts:
-		var key:="race_person_head_"+palette if part==head else "race_walking_leg" if part.name in ["LegLeft","LegRight"] else "race_person_arm_"+palette
+		var key:="race_person_head_"+palette if part==head else "race_walking_leg" if part.name in ["LegLeft","LegRight"] else "race_person_%s_"%str(part.name).to_snake_case()+palette
 		var excluded: Array[Node3D]=[]
 		if part==head: excluded.append_array([eyes,head.get_node("FacePrint")])
 		elif part==rig.right and rig.snack!=null: excluded.append(rig.snack)

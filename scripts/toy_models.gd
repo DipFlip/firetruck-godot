@@ -437,6 +437,8 @@ static func upgrade_cat(cat: Node3D) -> void:
 	seg2.rotation.x = -0.18
 	TownProps.ball(tail, Vector3(0, 0.58, 0.20), Vector3(0.14, 0.14, 0.14), cream)
 	TownProps.soften_toy_shine(cat)
+	TownProps.weld_parts(head)
+	TownProps.weld_parts(tail)
 
 # Sculpted toy Biscuit (dog) with floppy ears, wagging tail, snout and gradual mud spots.
 static func upgrade_dog(dog: Node3D) -> void:
@@ -589,6 +591,12 @@ static func build_bird(parent: Node3D, index: int, winter: bool = false) -> Dict
 		feathers.append(feather)
 		wings.append(wing)
 	TownProps.soften_toy_shine(bird)
+	# Only the head, legs, wings and wing tips move on their own.
+	for leg in legs: TownProps.weld_parts(leg)
+	TownProps.weld_parts(head)
+	var moving: Array[Node3D] = [head]
+	moving.append_array(wings)
+	TownProps.weld_parts(body, moving)
 	return {"node": bird, "body": body, "head": head, "legs": legs, "wings": wings, "feathers": feathers, "phase": index * 0.48, "open": 1.0}
 
 # Folded, the dark tip covers the rear of the wing. Its flight position lies in

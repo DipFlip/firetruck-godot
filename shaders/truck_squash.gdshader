@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 paint : source_color = vec4(1.0);
+uniform bool use_vertex_paint = false;
 uniform float roughness = 0.34;
 uniform float metal = 0.0;
 uniform float squash = 1.0;
@@ -17,8 +18,12 @@ void vertex() {
  }
  VERTEX = (mesh_from_body * body).xyz;
 }
+vec3 linear_colour(vec3 c) {
+ return mix(c/12.92,pow((c+vec3(.055))/1.055,vec3(2.4)),step(vec3(.04045),c));
+}
 void fragment() {
  ALBEDO=paint.rgb;
+ if(use_vertex_paint) ALBEDO=OUTPUT_IS_SRGB ? COLOR.rgb : linear_colour(COLOR.rgb);
  ROUGHNESS=roughness;
  METALLIC=metal;
  SPECULAR=.42;

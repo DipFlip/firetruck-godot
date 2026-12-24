@@ -6,7 +6,7 @@ middle of the play mat, so there is no photograph or outside licence involved.
 from pathlib import Path
 import numpy as np
 
-W, H, FINE = 1024, 512, 2
+W, H, FINE = 512, 256, 4
 # The flat cream that glossy toys reflected before; the room averages the same.
 LEVEL = np.array([0.811, 0.773, 0.701])
 

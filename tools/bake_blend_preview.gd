@@ -44,7 +44,7 @@ func run() -> void:
 			var importer:=ImporterMesh.new()
 			importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},material)
 			importer.generate_lods(60,20,[])
-			mesh=importer.get_mesh()
+			mesh=preload("res://tools/trim_blend_models.gd").trim(importer.get_mesh(),preload("res://tools/trim_blend_models.gd").LIMITS[model.get_slice("_",0).trim_suffix("1")])
 			var path:="res://assets/scenery/blend_%s_%03d.res"%[model,level]
 			assert(ResourceSaver.save(mesh,path,ResourceSaver.FLAG_COMPRESS)==OK)
 			print("Baked ",path," (",count," vertices)")

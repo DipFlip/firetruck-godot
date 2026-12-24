@@ -37,11 +37,21 @@ var radius := .5
 var home: Transform3D:
 	set(value):
 		home=value
+		base=Vector2(home.origin.x,home.origin.z)
 		_cache_sweep()
+var base:=Vector2.ZERO
 var meshes: Array[GeometryInstance3D] = []
-var loose := false
+var loose := false:
+	set(value):
+		loose=value
+		_rest()
+		if loose and is_instance_valid(ground_effect): ground_effect.wake()
 var age := 0.0
-var appearing := false
+var appearing := false:
+	set(value):
+		appearing=value
+		_rest()
+var watch: PropWatch
 var protected_cat_tree := false
 var locked := false
 var spawn_shape: Shape3D
@@ -71,9 +81,24 @@ func _ready() -> void:
 	mat.bounce=.14
 	physics_material_override=mat
 	process_physics_priority=-20
+	_rest()
+
+func _enter_tree() -> void:
+	watch=game.get_node_or_null(PropWatch.NAME) as PropWatch if game else null
+	if watch: watch.props.append(self)
+
+func _exit_tree() -> void:
+	if watch: watch.props.erase(self)
+	watch=null
+
+# An untouched prop does nothing until PropWatch sees the truck beside it.
+func _rest() -> void:
+	set_physics_process(loose or appearing or not watch)
 
 func finish_setup() -> void:
 	home=global_transform
+	# These tumble as one piece and never change colour.
+	if kind in ["lamp","bench","fence","planter","snow_fence","snowman"]: TownProps.weld_parts(self)
 	meshes.clear()
 	_collect_meshes(self)
 	# Ground remnants belong to the fixture, including on future maps. They

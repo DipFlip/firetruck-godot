@@ -17,6 +17,10 @@ func _ready() -> void:
 	elif prop.kind=="hydrant": _make_water()
 	global_transform=prop.home
 	visible=false
+	set_process(false)
+
+# Nothing to animate until the fixture is knocked over; sleep until then.
+func wake() -> void: set_process(true)
 
 func _make_stump() -> void:
 	name="TreeStump"
@@ -87,6 +91,7 @@ func _process(dt: float) -> void:
 	visible=active
 	if not active:
 		was_active=false
+		set_process(false)
 		return
 	global_transform=prop.home
 	if stump:
