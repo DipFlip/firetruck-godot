@@ -46,7 +46,9 @@ func run() -> void:
 	check(not game.hud.prompt_panel.visible,"Ladder hint stays hidden while Maya is talking")
 	var message: String=game.hud.dialogue_text
 	check(game.hud.full_text==message and game.hud.dialogue_pages.size()==1,"The entire instruction is one message")
-	check(game.dialogue_control.interrupting and game.hud.char_count==message.length(),"The first mission briefing interrupts control and shows all its words immediately")
+	check(game.dialogue_control.interrupting and game.hud.char_count<message.length(),"The first mission briefing interrupts control and types out its words")
+	click(game.hud.dialogue_panel.position+game.hud.dialogue_panel.size*.5)
+	check(game.dialogue_active and game.hud.char_count==message.length(),"The first click reveals the whole briefing without closing it")
 	click(game.hud.dialogue_panel.position+game.hud.dialogue_panel.size*.5)
 	check(not game.dialogue_active,"Clicking acknowledges the complete mission briefing")
 	await frames(3)

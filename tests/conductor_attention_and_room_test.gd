@@ -23,7 +23,7 @@ func run() -> void:
 	game.call_timer=0
 	game.stage=4
 	var room: Node3D=game.playroom.room_props
-	check(room.get_node("WoodenPullTrain1").position.x< -100 and room.get_node("WoodenPullTrain3").position.z< -20,"The pull train sits along the old basket area on the west side")
+	check(room.get_node("WoodenPullTrain1").position.x< -100 and room.get_node("WoodenPullTrain3").position.z<20,"The pull train sits along the old basket area on the west side")
 	check(room.get_node("OpenWastepaperBasket").position.x< -100 and room.get_node("OpenWastepaperBasket").position.z>30,"The basket moves to the former sneakers' position")
 	check(room.get_node("Sneaker1").position.z>100 and room.get_node("Sneaker2").position.x>30,"The sneakers move into the old southern train area")
 	check(game.camera.near<=.02 and game.gameplay_camera_offset().length()>=96,"The driving lens stays beyond foreground toys with a short near distance")

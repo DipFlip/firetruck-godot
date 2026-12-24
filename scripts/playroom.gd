@@ -143,21 +143,6 @@ static func make_room_props(parent: Node3D) -> Node3D:
 	west_wall.position=Vector3(-138,90,0)
 	west_wall.rotation.y=PI/2
 	RoomProps.skirting(room)
-	# A child's room uses larger objects than the little traffic-mat town.
-	RoomProps.dresser(room,Vector3(-124,0,-115))
-	RoomProps.chair(room,Vector3(123,0,-107),-.25)
-	RoomProps.basketball(room,Vector3(119,12.1,60))
-	for i in 2:
-		RoomProps.sneaker(room,Vector3(34+i*18,0,116+i*4),.4-i*.9,"Sneaker"+str(i+1),Color("6f98a3"),i)
-	RoomProps.basket(room,Vector3(-125,0,41))
-	RoomProps.pull_train(room)
-	RoomProps.teddy(room,Vector3(118,0,-9),-.4)
-	RoomProps.crayons(room,Vector3(-38,0,118))
-	# Pull furnishings toward the mat without shrinking the toys themselves.
-	for item in room.get_children():
-		if not item is Node3D or item is MeshInstance3D: continue
-		for axis in [0,2]:
-			var at: float=item.position[axis]
-			if absf(at)>80: item.position[axis]=signf(at)*(80+(absf(at)-80)*.65)
 	TownProps.merge_fixed_geometry(room,[],"room_decor")
+	RoomProps.furnish(room)
 	return room

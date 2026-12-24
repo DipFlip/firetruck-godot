@@ -60,6 +60,7 @@ func run() -> void:
 		check(hud.font.get_multiline_string_size(hud.full_text,HORIZONTAL_ALIGNMENT_LEFT,hud.dialogue_label.size.x,hud.dialogue_font_size).y>=hud.font.get_height(hud.dialogue_font_size)*2.9,"Dialogue uses at least three available text rows")
 		for page in hud.dialogue_pages.size():
 			hud.dialogue_label.visible_characters=hud.full_text.length()
+			check(not hud.advance_text(),"A press just as the bubble pops in does not dismiss it")
 			var finished:=hud.advance_text()
 			check(finished==(page==hud.dialogue_pages.size()-1),"Only final page finishes conversation")
 		game.talk("MAYA  /  MAPLE GREEN",hud.dialogue_text,1)

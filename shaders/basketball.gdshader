@@ -30,6 +30,8 @@ void fragment(){
 	ALBEDO=mix(rubber*(.86+.26*bumps),vec3(.085,.060,.050),channel);
 	vec3 slope=dFdx(VERTEX)*dFdx(bumps)+dFdy(VERTEX)*dFdy(bumps);
 	NORMAL=normalize(NORMAL-slope*fine*(1.0-channel)*.9/max(dot(dFdx(VERTEX),dFdx(VERTEX)),1e-6)*.05);
+	// Shade baked in with the rest of the playroom set.
+	ALBEDO*=mix(vec3(.30,.21,.19),vec3(1.0),smoothstep(.0,.95,COLOR.a));
 	ROUGHNESS=mix(.62,.80,channel);
 	SPECULAR=.30;
 }
