@@ -6,6 +6,10 @@ const SPAWN:=Vector3(0,.855,-73)
 const WEST_STAND:=Vector3(-52,0,15)
 const BROADCAST_POINT:=Vector3(-39,0,14)
 const LAP_LIMIT:=RaceCourse.HALF_WIDTH*2.7 # 11 m of grass beyond either edge of the road.
+# Only the road this far behind and ahead of the truck counts, so another part
+# of the lap that happens to lie close by is no shortcut.
+const REACH_BEHIND:=30.0
+const REACH_AHEAD:=30.0
 # Times run from the grid's GO, so flying-start laps from v2 are kept apart.
 const SAVE_PATH:="user://race_record_v3.cfg"
 static var GATES: Array[Vector2]:
@@ -24,6 +28,7 @@ var lap_time:=0.0
 var last_time:=0.0
 var best_time:=0.0
 var checkpoint:=0
+var progress:=0.0 # Metres around the lap.
 var previous:=Vector2.ZERO
 var billboard: Label3D
 var timer_label: Label
@@ -221,6 +226,12 @@ func deactivate() -> void:
 	hide()
 	process_mode=Node.PROCESS_MODE_DISABLED
 
+# Follows the truck around the lap and tells how much room it has left before
+# the lap stops counting.
+func lap_room(point: Vector2) -> float:
+	progress=RaceCourse.nearest_on_stretch(point,progress-8,progress+REACH_AHEAD).y
+	return LAP_LIMIT-RaceCourse.nearest_on_stretch(point,progress-REACH_BEHIND,progress+REACH_AHEAD).x
+
 static func track_distance(point: Vector2) -> float:
 	return RaceCourse.distance_to_track(point)
 
@@ -249,7 +260,7 @@ func _physics_process(dt: float) -> void:
 		limit.update(INF,dt)
 		return
 	var p:=Vector2(game.truck.global_position.x-ORIGIN.x,game.truck.global_position.z)
-	var room:=LAP_LIMIT-track_distance(p) if running or limit.visible else INF
+	var room:=lap_room(p) if running else INF
 	limit.update(room,dt)
 	if running and room<0:
 		if challenge.active: challenge.left_course()
@@ -268,9 +279,11 @@ func _physics_process(dt: float) -> void:
 			running=true
 			lap_time=0
 			checkpoint=1
+			progress=RaceCourse.gate_distance(0)
 		elif checkpoint==0:
 			_complete_lap()
 		else:
+			progress=RaceCourse.gate_distance(checkpoint)
 			checkpoint=(checkpoint+1)%4
 		checkpoint_flag.position=RaceCourse.gate_position(checkpoint)
 		checkpoint_flag.visible=running
@@ -353,12 +366,16 @@ func _build_pond_ground() -> void:
 	# Collision floor stops at the elliptical rim; no hidden flat slab fills it.
 	var c:=RaceCourse.POND_CENTRE
 	var r:=RaceCourse.POND_RADIUS
-	for rect in [Rect2(-80,-80,c.x-r.x+80,160),Rect2(c.x+r.x,-80,80-c.x-r.x,160),Rect2(c.x-r.x,-80,r.x*2,c.y-r.y+80),Rect2(c.x-r.x,c.y+r.y,r.x*2,80-c.y-r.y)]:
+	# The slabs start a truck's reach beyond it, so nobody on the slope can
+	# catch their front supports on a square edge.
+	var lawn:=r+Vector2.ONE*3
+	for rect in [Rect2(-80,-80,c.x-lawn.x+80,160),Rect2(c.x+lawn.x,-80,80-c.x-lawn.x,160),Rect2(c.x-lawn.x,-80,lawn.x*2,c.y-lawn.y+80),Rect2(c.x-lawn.x,c.y+lawn.y,lawn.x*2,80-c.y-lawn.y)]:
 		TownProps.collider(self,Vector3(rect.get_center().x,-.5,rect.get_center().y),Vector3(rect.size.x,1,rect.size.y)).add_to_group("race_grass")
 	var soil:=SurfaceTool.new()
 	soil.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ground_faces:=PackedVector3Array()
-	# Rings outside the ellipse reach its bounding rectangle to close the gaps
+	var lawn_faces:=PackedVector3Array()
+	# Rings outside the ellipse reach that rectangle to close the gaps
 	# between the bowl and four surrounding collision slabs.
 	for ring in 24:
 		for i in 96:
@@ -366,14 +383,14 @@ func _build_pond_ground() -> void:
 			for sample in [Vector2(ring,i),Vector2(ring+1,i),Vector2(ring,i+1),Vector2(ring+1,i+1)]:
 				var angle: float=sample.y*TAU/96
 				var direction:=Vector2(cos(angle),sin(angle))
-				var radial: float=sample.x/22.0
-				if sample.x>22: radial=lerpf(1,1/maxf(absf(direction.x),absf(direction.y)),(sample.x-22)/2)
-				var point: Vector2=c+direction*r*radial
+				var point: Vector2=c+direction*r*minf(1,sample.x/22.0)
+				if sample.x>22: point=point.lerp(c+direction*lawn/maxf(absf(direction.x),absf(direction.y)),(sample.x-22)/2)
 				var surface:=RaceCourse.pond_surface(point)
 				corners.append(Vector3(point.x,surface.height,point.y))
 			for index in [1,3,2] if ring==0 else [0,1,2,1,3,2]:
-				ground_faces.append(corners[index])
-				if ring<22:
+				if ring>=22: lawn_faces.append(corners[index])
+				else:
+					ground_faces.append(corners[index])
 					soil.set_normal(RaceCourse.pond_surface(Vector2(corners[index].x,corners[index].z)).normal)
 					soil.add_vertex(corners[index])
 	soil.index()
@@ -387,14 +404,19 @@ func _build_pond_ground() -> void:
 	basin.material_override=paint
 	basin.set_meta("assembly_group",2)
 	add_child(basin)
-	var body:=StaticBody3D.new()
-	body.name="PondBasinCollision"
-	basin.add_child(body)
-	var shape:=CollisionShape3D.new()
-	var terrain:=ConcavePolygonShape3D.new()
-	terrain.set_faces(ground_faces)
-	shape.shape=terrain
-	body.add_child(shape)
+	# The truck follows pond_surface() instead of these faces. Its level chassis
+	# rests on two spheres, and the uphill one used to wedge into the bank.
+	for part in [["PondBasinCollision",ground_faces],["PondLawnCollision",lawn_faces]]:
+		var body:=StaticBody3D.new()
+		body.name=part[0]
+		basin.add_child(body)
+		var shape:=CollisionShape3D.new()
+		var terrain:=ConcavePolygonShape3D.new()
+		terrain.set_faces(part[1])
+		shape.shape=terrain
+		body.add_child(shape)
+		game.truck.add_collision_exception_with(body)
+		if part[0]=="PondLawnCollision": body.add_to_group("race_grass")
 	# Transparent shallow water allows the slope and submerged truck to show.
 	var water:=SurfaceTool.new()
 	water.begin(Mesh.PRIMITIVE_TRIANGLES)

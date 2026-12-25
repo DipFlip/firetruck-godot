@@ -93,6 +93,42 @@ static func distance_to_track(point: Vector2) -> float:
 		closest=minf(closest,point.distance_squared_to(a.lerp(b,t)))
 	return sqrt(closest)
 
+static func lap_length() -> float:
+	points()
+	return distances[-1]
+
+static func gate_distance(index: int) -> float:
+	points()
+	return distances[GATE_INDICES[index]*STEPS]
+
+static func point_at(along: float) -> Vector2:
+	var path:=points()
+	along=fposmod(along,distances[-1])
+	var i:=clampi(distances.bsearch(along)-1,0,path.size()-2)
+	var p:=path[i].lerp(path[i+1],inverse_lerp(distances[i],distances[i+1],along))
+	return Vector2(p.x,p.z)
+
+# The nearest spot on one stretch of road, however close other stretches come.
+# x is how far away it is, y how far around the lap.
+static func nearest_on_stretch(point: Vector2, from: float, to: float) -> Vector2:
+	var path:=points()
+	var lap:=distances[-1]
+	var i:=clampi(distances.bsearch(fposmod(from,lap))-1,0,path.size()-2)
+	var left:=to-from
+	var best:=INF
+	var along:=from
+	while left>-1:
+		var a:=Vector2(path[i].x,path[i].z)
+		var b:=Vector2(path[i+1].x,path[i+1].z)
+		var t:=clampf((point-a).dot(b-a)/maxf(.001,a.distance_squared_to(b)),0,1)
+		var d:=point.distance_squared_to(a.lerp(b,t))
+		if d<best:
+			best=d
+			along=lerpf(distances[i],distances[i+1],t)
+		left-=distances[i+1]-distances[i]
+		i=(i+1)%(path.size()-1)
+	return Vector2(sqrt(best),along)
+
 static func ribbon(inner: float, outer: float, lift: float, paint: Material, edge_distance: bool=false) -> MeshInstance3D:
 	var path:=points()
 	var vertices:=PackedVector3Array()

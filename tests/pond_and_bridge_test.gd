@@ -66,6 +66,29 @@ func run() -> void:
 			exited=local.y>.7
 			break
 	check(lowest< -1.4 and exited,"Normal steering drives into the pond and climbs smoothly out")
+	# Stopping on the bank must not trap the truck: set off again from rest,
+	# from the slope and the waterline, facing out or in, in every direction.
+	var way: Array[Vector3]=[Vector3.ZERO] # Lambdas copy plain values.
+	game.truck.drive_guide=func(_v,_dt): return way[0]
+	var trapped: Array[String]=[]
+	for reach: float in [.45,.62,.85]:
+		for step in 8:
+			for turned: float in [0.0,PI]:
+				way[0]=Vector3.ZERO
+				var out:=Vector3(cos(step*TAU/8),0,sin(step*TAU/8))
+				var at: Vector2=centre+Vector2(out.x,out.z)*RaceCourse.POND_RADIUS*reach
+				pose(Vector3(at.x,RaceCourse.pond_surface(at).height+.85,at.y))
+				game.truck.heading=atan2(-out.x,-out.z)+turned
+				await frames(12)
+				way[0]=out
+				var left:=false
+				for i in 150:
+					await frames(1)
+					var local: Vector3=game.truck.global_position-ToyRaceTrack.ORIGIN
+					left=((Vector2(local.x,local.z)-centre)/RaceCourse.POND_RADIUS).length()>1.1
+					if left: break
+				if not left: trapped.append("%.2f/%d/%.0f"%[reach,step,turned])
+	check(trapped.is_empty(),"The truck drives out of the pond from a standstill anywhere on its bank "+str(trapped))
 	# The underside blocks grass approaches before the cab intersects the deck.
 	var path:=RaceCourse.points()
 	var middle:=path[20*RaceCourse.STEPS]

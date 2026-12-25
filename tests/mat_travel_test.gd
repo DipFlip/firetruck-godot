@@ -147,6 +147,7 @@ func run() -> void:
 		race.previous=ToyRaceTrack.GATES[gate]-direction*2
 		var target:=ToyRaceTrack.GATES[gate]+direction*2
 		race.previous_height=RaceCourse.gate_position(gate).y+.82
+		race.progress=RaceCourse.gate_distance(gate) # As if driven there.
 		place(Vector3(target.x,race.previous_height,target.y))
 		race._physics_process(4)
 	check(race.last_time>15 and is_equal_approx(race.last_time,trial.elapsed) and not race.running and not trial.active and trial.trial_invite,"A full clockwise circuit records the trial time from GO and ends the run")
