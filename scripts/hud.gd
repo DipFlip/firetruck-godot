@@ -79,7 +79,13 @@ var touch_portrait:=false
 var last_window_size:=Vector2i.ZERO
 var dialogue_layout_width:=-1.0
 var bubble_slot:=-1
+const SCENE_MARGIN:=4.0 # Space kept around the truck and speaker.
+const TAIL_INSET:=52.0 # The tail stays this far from a balloon corner.
+const TAIL_GAP:=26.0
+const PAN_COST:=2.5 # A pixel of camera movement against one of tail length.
 var bubble_detach_blend:=0.0
+var settled_clock:=0.0
+var settled_plan: Dictionary={}
 const BUBBLE_MOVE_TIME:=.7
 var bubble_position_ready:=false
 var bubble_move_from:=Vector2.ZERO
@@ -458,7 +464,7 @@ func _resize_dialogue() -> void:
 	continue_label.position=Vector2(18,dialogue_panel.size.y-24-(58 if game.travel and game.travel.race.challenge.offering else 0))
 	continue_label.size=Vector2(dialogue_panel.size.x-36,18)
 
-func truck_screen_rect() -> Rect2:
+func _truck_bounds() -> Rect2:
 	# Cover the cab, body and wheels in their interpolated rendered position.
 	var transform: Transform3D=game.truck.get_global_transform_interpolated()
 	var bounds:=Rect2(game.camera.unproject_position(transform.origin),Vector2.ZERO)
@@ -466,60 +472,104 @@ func truck_screen_rect() -> Rect2:
 		for y in [-.85,2.7]:
 			for z in [-2.7,2.7]:
 				bounds=bounds.expand(game.camera.unproject_position(transform*Vector3(x,y,z)))
-	return bounds.grow(8 if size.x<size.y and size.y<450 else 14)
+	return bounds
+
+func truck_screen_rect() -> Rect2:
+	return _truck_bounds().grow(SCENE_MARGIN)
+
+func _scenery_bounds() -> Rect2:
+	return game.camera_framing.screen_rect(game.camera,game.truck.get_global_transform_interpolated().origin)
 
 func conversation_subject_rect() -> Rect2:
 	# Keep framing the same person while the camera eases out after speech.
 	# Merging an empty rectangle here included the screen origin in the frame.
 	var actor: Node3D=game.dialogue_actor if is_instance_valid(game.dialogue_actor) else game.camera_subject
 	if not is_instance_valid(actor): return truck_screen_rect()
-	var rect: Rect2=game.npc_screen_rect(actor).grow(5)
-	var interests: Rect2=game.camera_framing.screen_rect(game.camera,game.truck.get_global_transform_interpolated().origin)
-	if interests.has_area(): rect=rect.merge(interests.grow(5))
-	return rect
+	var rect: Rect2=game.npc_screen_rect(actor)
+	var scenery:=_scenery_bounds()
+	return (rect.merge(scenery) if scenery.has_area() else rect).grow(SCENE_MARGIN)
 
-func _solve_dialogue_slot(head: Vector3) -> Dictionary:
-	var screen: Vector2=game.camera.unproject_position(head)
+# Finds where the balloon fits, and how far the scene must move down for it.
+# It first slides sideways or sits beside the speaker, since panning the view
+# is far more noticeable. With free_pan off the present framing is final.
+# magnify previews another lens without touching the camera.
+func plan_dialogue(head: Vector3, free_pan: bool=false, magnify: float=1.0) -> Dictionary:
 	var card:=dialogue_panel.size
 	var view:=get_viewport_rect().size
-	var margin:=12.0
-	var low:=Vector2(margin,76)
-	var high:=Vector2(maxf(margin,view.x-card.x-margin),maxf(76,view.y-card.y-margin))
-	var truck_rect:=truck_screen_rect()
-	var character_rect: Rect2=conversation_subject_rect() if game.dialogue_actor else Rect2(screen-Vector2(12,12),Vector2(24,24))
-	var preferred:=screen-Vector2(card.x*.5,card.y+22)
-	var above_scene:=Vector2(preferred.x,minf(screen.y-22,minf(truck_rect.position.y-16,character_rect.position.y-18))-card.y)
-	var candidates: Array[Vector2]=[preferred,above_scene,screen+Vector2(28,-card.y*.55),screen-Vector2(card.x+28,card.y*.55),screen+Vector2(-card.x*.5,26)]
-	# The driving focus stays on the truck near NPCs. Offer the bottom corners
-	# as well, so tall bubbles have somewhere clear to sit on narrow screens.
-	candidates.append(Vector2(low.x,high.y))
-	candidates.append(high)
+	var low:=Vector2(12,76)
+	var high:=Vector2(maxf(low.x,view.x-card.x-12),maxf(low.y,view.y-card.y-12))
+	var screen: Vector2=game.camera.unproject_position(head)
+	# The truck, the speaker and any mission scenery each stay uncovered.
+	# Taken separately, the gaps between them remain usable.
+	var obstacles: Array[Rect2]=[_truck_bounds(),game.npc_screen_rect(game.dialogue_actor) if game.dialogue_actor else Rect2(screen-Vector2(8,8),Vector2(16,16))]
+	if game.dialogue_actor:
+		var scenery:=_scenery_bounds()
+		if scenery.has_area(): obstacles.append(scenery)
 	var awards: RaceAwards=game.travel.race.challenge.awards
-	if awards.active and awards.won and awards.placed:
-		character_rect=character_rect.merge(awards.podium_screen_rect(game.camera))
-		candidates.append(Vector2(low.x,low.y))
-		candidates.append(Vector2(high.x,low.y))
-	var best:=preferred.clamp(low,high)
+	if awards.active and awards.won and awards.placed: obstacles.append(awards.podium_screen_rect(game.camera))
+	var shift: float=-game.camera.v_offset*game.pixels_per_unit() if free_pan else 0.0
+	var centre:=view*.5
+	screen=centre+(screen+Vector2(0,shift)-centre)*magnify
+	var lowest:=0.0
+	for i in obstacles.size():
+		obstacles[i]=Rect2(centre+(obstacles[i].position+Vector2(0,shift)-centre)*magnify,obstacles[i].size*magnify).grow(SCENE_MARGIN)
+		lowest=maxf(lowest,obstacles[i].end.y)
+	var truck_rect:=obstacles[0]
+	var subject:=obstacles[1]
+	var room:=maxf(0,view.y-22-lowest) if free_pan else 0.0
+	var centred:=screen.x-card.x*.5
+	var candidates: Array[Vector2]=[]
+	# Above the speaker: centred, or slid along until the tail nears a corner.
+	for x in [centred,screen.x-TAIL_INSET,screen.x-card.x+TAIL_INSET,truck_rect.end.x+2,truck_rect.position.x-card.x-2]:
+		var left:=clampf(x,low.x,high.x)
+		var bottom:=screen.y-22
+		for obstacle in obstacles:
+			if left<obstacle.end.x and left+card.x>obstacle.position.x: bottom=minf(bottom,obstacle.position.y-2)
+		candidates.append(Vector2(left,bottom-card.y))
+	# Beside the speaker, level with the head or just clear of the truck.
+	for x in [subject.end.x+TAIL_GAP,subject.position.x-card.x-TAIL_GAP]:
+		for y in [screen.y-card.y*.55,truck_rect.position.y-card.y-2,truck_rect.end.y+2]:
+			candidates.append(Vector2(x,clampf(y,maxf(low.y,screen.y-card.y+30),minf(high.y,screen.y-30)) if screen.y-30>low.y else low.y))
+	# Below them, past whatever stands in the way.
+	for x in [centred,truck_rect.end.x+2,truck_rect.position.x-card.x-2]:
+		var left:=clampf(x,low.x,high.x)
+		var top:=subject.end.y+8
+		for obstacle in obstacles:
+			if left<obstacle.end.x and left+card.x>obstacle.position.x: top=maxf(top,obstacle.end.y+8)
+		candidates.append(Vector2(left,top))
+	for corner in [Vector2(low.x,high.y),high,low,Vector2(high.x,low.y)]: candidates.append(corner)
+	var best:=Vector2.ZERO
 	var best_score:=INF
+	var best_pan:=0.0
 	var slot:=0
 	for i in candidates.size():
-		var candidate:=candidates[i].clamp(low,high)
-		var rect:=Rect2(candidate,card)
-		var score: float=candidate.distance_to(preferred)+i*6
-		if rect.intersects(truck_rect): score+=10000+rect.intersection(truck_rect).get_area()
-		if rect.intersects(character_rect): score+=5000+rect.intersection(character_rect).get_area()
+		var pan:=clampf(low.y-candidates[i].y,0,room) if i<5 else 0.0
+		var rect:=Rect2((candidates[i]+Vector2(0,pan)).clamp(low,high),card)
+		var anchor:=screen+Vector2(0,pan)
+		var gap:=anchor.distance_to(anchor.clamp(rect.position,rect.end))
+		var score: float=pan*PAN_COST+gap+maxf(0,gap-60)*1.5+absf(rect.get_center().x-anchor.x)*.1+i
+		# Hysteresis stops tiny changes in the camera from swapping the edge.
+		if bubble_position_ready and i==bubble_slot: score-=60
+		for k in obstacles.size():
+			var covered:=rect.intersection(Rect2(obstacles[k].position+Vector2(0,pan),obstacles[k].size)).get_area()
+			if covered>0: score+=(10000 if k==0 else 5000)+covered
 		if score<best_score:
 			best_score=score
-			best=candidate
+			best=rect.position
+			best_pan=pan
 			slot=i
-	# Hysteresis stops tiny changes in the camera from swapping the balloon's edge.
-	if bubble_position_ready and bubble_slot>=0 and bubble_slot<candidates.size():
-		var existing:=candidates[bubble_slot].clamp(low,high)
-		var rect:=Rect2(existing,card)
-		if not rect.intersects(truck_rect) and not rect.intersects(character_rect) and existing.distance_to(preferred)<best.distance_to(preferred)+60:
-			best=existing
-			slot=bubble_slot
-	return {"position":best,"slot":slot,"screen":screen}
+	return {"position":best,"slot":slot,"screen":screen,"pan":best_pan,"clear":best_score<4000}
+
+# Where the balloon belongs once the camera has come to rest. The balloon eases
+# towards it, so looking a few times a second is plenty.
+func _settled_placement(head: Vector3, dt: float) -> Dictionary:
+	settled_clock-=dt
+	if settled_clock<=0 or dt<=0 or not bubble_position_ready:
+		settled_clock=.1
+		var saved: Dictionary=game._with_settled_conversation_camera()
+		settled_plan=plan_dialogue(head)
+		game._restore_conversation_camera(saved)
+	return settled_plan
 
 func _position_dialogue(dt: float = 0.0) -> void:
 	_reflow_dialogue()
@@ -547,17 +597,12 @@ func _position_dialogue(dt: float = 0.0) -> void:
 		var separation: float=game.truck.get_global_transform_interpolated().origin.distance_to(actor.global_position)
 		live_mix=0.0 if game.dialogue_control.interrupting else smoothstep(game.TALK_FULL_RADIUS,16.0,separation)
 	var placement: Dictionary
-	if live_mix<=0.0:
-		var saved: Dictionary=game._with_settled_conversation_camera()
-		placement=_solve_dialogue_slot(head)
-		game._restore_conversation_camera(saved)
+	if live_mix<=0.0: placement=_settled_placement(head,dt)
 	elif live_mix>=1.0:
-		placement=_solve_dialogue_slot(head)
+		placement=plan_dialogue(head)
 	else:
-		var live_placement:=_solve_dialogue_slot(head)
-		var saved: Dictionary=game._with_settled_conversation_camera()
-		var settled_placement:=_solve_dialogue_slot(head)
-		game._restore_conversation_camera(saved)
+		var live_placement:=plan_dialogue(head)
+		var settled_placement:=_settled_placement(head,dt)
 		placement={
 			"position":(settled_placement.position as Vector2).lerp(live_placement.position,live_mix),
 			"slot":live_placement.slot if live_mix>.5 else settled_placement.slot,
@@ -571,6 +616,9 @@ func _position_dialogue(dt: float = 0.0) -> void:
 		if not bubble_leaving:
 			bubble_exit_offset=(dialogue_panel.position if bubble_position_ready else best)-live_screen
 			bubble_leaving=true
+		# A speaker may simply stand near the edge while the truck waits. Settle
+		# into the clear spot all the same, less and less as they really leave.
+		bubble_exit_offset=bubble_exit_offset.lerp(best-live_screen,(1-departure)*(1-exp(-8*dt)))
 		# Retain the bubble's relation to its speaker as both leave the view.
 		# Re-running edge placement here would pin it on-screen or swap sides.
 		best=best.lerp(live_screen+bubble_exit_offset,departure)

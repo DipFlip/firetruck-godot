@@ -60,7 +60,20 @@ func run() -> void:
 	check(wet==0,"June stays out of the water while he is washed (%d times wet)"%wet)
 	check(most<20,"One wash takes less than a fifth of the tank (%.1f)"%most)
 	if "limit" in ToyRaceTrack.new():
-		check(RaceLimit.warning(RaceLimit.TRUCK_WIDTH*2)==0 and RaceLimit.warning(RaceLimit.TRUCK_WIDTH*1.4)>.15 and RaceLimit.warning(RaceLimit.TRUCK_WIDTH*.5)==1,"The lap limit appears about one and a half truck widths before it")
+		check(RaceLimit.warning(RaceLimit.TRUCK_WIDTH*3)==0 and RaceLimit.warning(RaceLimit.TRUCK_WIDTH*2.4)>.15 and RaceLimit.warning(RaceLimit.TRUCK_WIDTH*1.5)==1,"The off-limits pattern appears about two and a half truck widths before it")
+		check(is_equal_approx(ToyRaceTrack.LAP_LIMIT-RaceCourse.HALF_WIDTH,13*.85),"Eleven metres of grass beside the road still count as the lap")
+		var zone: ArrayMesh=game.travel.race.limit.mesh
+		var spots:=zone.surface_get_arrays(0)
+		var marks: PackedVector2Array=spots[Mesh.ARRAY_TEX_UV]
+		var faces: PackedInt32Array=spots[Mesh.ARRAY_INDEX]
+		var right:=true
+		var painted:=0.0
+		for n in spots[Mesh.ARRAY_VERTEX].size():
+			var at: Vector3=spots[Mesh.ARRAY_VERTEX][n]
+			right=right and absf(marks[n].x-(RaceCourse.distance_to_track(Vector2(at.x,at.z))-ToyRaceTrack.LAP_LIMIT))<.01
+		for n in range(0,faces.size(),3):
+			if marks[faces[n]].x>0 and marks[faces[n+1]].x>0 and marks[faces[n+2]].x>0: painted+=RaceLimit.STEP*RaceLimit.STEP*.5
+		check(right and painted>2000,"The pattern fills the whole area beyond the limit (%d square metres)"%painted)
 		check(PlayMatTravel.RACE_INTRO_PACE>=1.24,"The motorway drive runs a fifth shorter")
 	Input.action_release("brake")
 	game.queue_free()

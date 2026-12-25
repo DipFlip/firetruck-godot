@@ -5,17 +5,20 @@ uniform float strength=0.0;
 varying vec3 world;
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
 void fragment(){
-	float away=distance(world.xz,truck.xz);
-	float near=1.0-smoothstep(3.0,10.5,away);
-	// Slanted candy stripes, sharp at any size, that slide slowly along.
-	float slide=(UV.x+UV.y*.75)*.62-TIME*.18;
+	// UV.x is the distance past the limit in metres.
+	float sharp=max(fwidth(UV.x),.001);
+	float inside=smoothstep(-sharp,sharp,UV.x);
+	float near=1.0-smoothstep(21.0,31.0,distance(world.xz,truck.xz));
+	// Broad hazard stripes painted across the whole forbidden area.
+	float slide=(world.x+world.z)*.30-TIME*.10;
 	float soft=max(fwidth(slide),.001)*1.5;
-	float saw=abs(fract(slide)-.5)*2.0;
-	float stripe=smoothstep(.5-soft,.5+soft,saw);
-	float top=1.0-smoothstep(.0,.05,abs(UV.y-.955));
-	float body=mix(.62,.20,UV.y);
-	vec3 colour=mix(vec3(.98,.95,.88),vec3(.93,.33,.16),stripe);
-	colour=mix(colour,vec3(1.0,.97,.90),top);
+	float stripe=smoothstep(.5-soft,.5+soft,abs(fract(slide)-.5)*2.0);
+	float rim=1.0-smoothstep(.45-sharp,.45+sharp,UV.x);
+	vec3 colour=mix(vec3(1.0,.95,.86),vec3(.90,.16,.07),stripe);
+	colour=mix(colour,vec3(.90,.16,.07),rim);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	colour=pow(colour,vec3(2.2)); // Desktop lights linear colours.
+#endif
 	ALBEDO=colour;
-	ALPHA=clamp(max(body,top*.85),0.0,1.0)*near*strength;
+	ALPHA=mix(mix(.34,.66,stripe),.92,rim)*inside*near*strength;
 }

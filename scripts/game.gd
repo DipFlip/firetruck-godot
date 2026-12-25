@@ -96,6 +96,8 @@ var pool_shader_warmed:=false
 var batched_decorations:=0
 var merged_scenery:=0
 var conversation_pan:=0.0
+var lens_state:=Vector2.ZERO
+var pan_state:=Vector2.ZERO
 var railway: NorthlineRailway
 var dog_puddle: DogPuddle
 var intro: TownIntro
@@ -434,7 +436,6 @@ func _npc_needs_camera(actor: Node3D) -> bool:
 
 func _approach_camera_subject(truck_position: Vector3) -> Node3D:
 	if is_instance_valid(camera_requested_subject): return camera_requested_subject
-	if dialogue_active and dialogue_actor==null: return null
 	if travel and travel.in_race and (travel.race.running or travel.race.challenge.active or travel.race.challenge.controls_locked()): return null
 	if not travel.in_race and not travel.in_winter and pool_basin.contains_truck(): return null
 	var nearest: Node3D
@@ -730,9 +731,7 @@ func _process(dt: float) -> void:
 	var proximity:=1-smoothstep(TALK_FULL_RADIUS,TALK_RELEASE_RADIUS,rendered_truck_position.distance_to(approached.global_position)) if approached else 0.0
 	conversation_blend=lerpf(conversation_blend,proximity,1-exp(-5*dt))
 	if conversation_blend<.0001: conversation_blend=0.0
-	# Gently draw nearby waiting NPCs toward the frame so their prompts stay comfortable.
-	if approached and proximity>0.01:
-		focus=focus.lerp(approached.global_position+Vector3.UP*1.3,proximity*0.24)
+	focus=_lean_towards(approached,focus,proximity)
 	# Talkers tighten the lens without pulling the driving focus sideways.
 	# Only explicit mission scenery participates in positional framing.
 	rewards.frame_camera()
@@ -748,8 +747,13 @@ func _process(dt: float) -> void:
 	camera.rotation.z+=sin(elapsed*47)*0.004*shake
 	var desired_size:=lerpf(25.8,_talk_camera_size(),conversation_blend)
 	desired_size=camera_framing.fit(camera,truck.get_global_transform_interpolated(),hud.size,desired_size)
-	camera.size=lerpf(camera.size,desired_size,1-exp(-5*dt))
-	conversation_pan=lerpf(conversation_pan,_conversation_pan_target(),1-exp(-4*dt))
+	# A map change or cutscene that placed the lens itself starts from rest.
+	if not is_equal_approx(camera.size,lens_state.x): lens_state=Vector2(camera.size,0)
+	if not is_equal_approx(conversation_pan,pan_state.x): pan_state=Vector2(conversation_pan,0)
+	lens_state=ease_towards(lens_state,desired_size,5.5,dt)
+	pan_state=ease_towards(pan_state,_conversation_pan_target(desired_size),4.5,dt)
+	camera.size=lens_state.x
+	conversation_pan=pan_state.x
 	camera.v_offset=conversation_pan
 	if dialogue_active and not dialogue_control.interrupting and is_instance_valid(dialogue_actor):
 		if npc_in_view(dialogue_actor):
@@ -826,30 +830,47 @@ func gameplay_camera_offset(talking: bool=false) -> Vector3:
 	# furniture when following the truck along the southern mat edge.
 	return offset.normalized()*(160 if travel and (travel.in_race or travel.in_winter) else 96)
 
+# Gently draw a nearby waiting NPC toward the frame so prompts stay comfortable.
+func _lean_towards(actor: Node3D, focus: Vector3, amount: float) -> Vector3:
+	return focus.lerp(actor.global_position+Vector3.UP*1.3,amount*.24) if actor and amount>.01 else focus
+
+func pixels_per_unit() -> float:
+	var p:=truck.get_global_transform_interpolated().origin
+	return maxf(.01,absf(camera.unproject_position(p+camera.global_basis.y).y-camera.unproject_position(p).y))
+
+func _dialogue_head() -> Vector3: return dialogue_actor.global_position+Vector3.UP*2.85
+
 func _talk_camera_size() -> float:
 	if not is_instance_valid(camera_subject): return TALK_CAMERA_SIZE
 	var frame:=hud.truck_screen_rect().merge(hud.conversation_subject_rect())
-	var extent:=frame.size.y*camera.size/maxf(1,hud.size.y)
-	var balloon_height: float=hud.dialogue_panel.size.y if dialogue_active and dialogue_actor!=null else 0.0
-	var available:=maxf(100,hud.size.y-balloon_height-118)
-	var close_size:=maxf(TALK_CAMERA_SIZE,extent*hud.size.y/available)
-	# Distance is blended once by the camera controller. Reserve balloon space
-	# only during speech, so a distant neighbour cannot first zoom the view out.
-	return close_size if balloon_height>0 else minf(close_size,25.8)
+	var extent:=frame.size.y*camera.size
+	# Distance is blended once by the camera controller, so a distant neighbour
+	# cannot first zoom the view out.
+	var close_size:=minf(maxf(TALK_CAMERA_SIZE,extent/maxf(100,hud.size.y-118)),25.8)
+	if not dialogue_active or not is_instance_valid(dialogue_actor): return close_size
+	# Speech keeps that same lens whenever its balloon fits beside the scene,
+	# and otherwise opens only as far as it has to.
+	var stacked_size:=maxf(close_size,extent/maxf(100,hud.size.y-hud.dialogue_panel.size.y-118))
+	for i in 4:
+		var size:=lerpf(close_size,stacked_size,i/4.0)
+		if hud.plan_dialogue(_dialogue_head(),true,camera.size/size).clear: return size
+	return stacked_size
 
-func _conversation_pan_target() -> float:
-	# Proximity only magnifies the driving view. Once a conversation opens,
-	# reserve room for its balloon even when the speaker has no scenery interest.
+func _conversation_pan_target(lens: float=0) -> float:
+	# Proximity only magnifies the driving view. Speech moves it just enough
+	# for a balloon that cannot find room at the sides.
 	if not dialogue_active or not is_instance_valid(dialogue_actor): return 0.0
-	var p:=truck.get_global_transform_interpolated().origin
-	var screen:=camera.unproject_position(p)
-	var pixels_per_unit:=absf(camera.unproject_position(p+camera.global_basis.y).y-screen.y)
-	var scene_rect:=hud.truck_screen_rect().merge(hud.conversation_subject_rect())
-	var scene_top:=scene_rect.position.y-camera.v_offset*pixels_per_unit
-	var balloon_space:=76+hud.dialogue_panel.size.y+26-scene_top
-	var max_shift:=hud.size.y-22-(scene_rect.end.y-camera.v_offset*pixels_per_unit)
+	var magnify:=camera.size/lens if lens>0 else 1.0
 	var speech_weight:=1.0 if dialogue_control.interrupting else conversation_blend
-	return maxf(0,minf(max_shift,balloon_space))/maxf(.01,pixels_per_unit)*speech_weight
+	return hud.plan_dialogue(_dialogue_head(),true,magnify).pan/(pixels_per_unit()*magnify)*speech_weight
+
+# Critically damped: it gathers speed from rest and settles without overshoot.
+# x is the value and y its speed.
+static func ease_towards(state: Vector2, target: float, rate: float, dt: float) -> Vector2:
+	var apart:=state.x-target
+	var pull:=(state.y+rate*apart)*dt
+	var decay:=exp(-rate*dt)
+	return Vector2(target+(apart+pull)*decay,(state.y-rate*pull)*decay)
 
 func _with_settled_conversation_camera() -> Dictionary:
 	var saved_weights:=PackedFloat32Array()
@@ -875,7 +896,7 @@ func _with_settled_conversation_camera() -> Dictionary:
 	conversation_blend=1-smoothstep(TALK_FULL_RADIUS,TALK_RELEASE_RADIUS,truck_pos.distance_to(approached.global_position)) if approached else 0.0
 	if rewards: rewards.frame_camera()
 	camera_framing.active.clear()
-	var focus:=truck_pos
+	var focus:=_lean_towards(approached,truck_pos,conversation_blend)
 	var total:=1.0
 	for point in camera_framing.points:
 		if not is_instance_valid(point): continue

@@ -127,12 +127,12 @@ func run() -> void:
 	place(Vector3(2,.82,-54))
 	race._physics_process(.016)
 	check(race.checkpoint==1 and race.last_time==0,"Returning to finish without the circuit's gates awards no record")
-	# A full road-width run-off allowance is measured beyond the asphalt edge.
-	place(Vector3(0,.82,-54-RaceCourse.HALF_WIDTH*3+.5))
+	# The run-off allowance is measured beyond the asphalt edge.
+	place(Vector3(0,.82,-54-ToyRaceTrack.LAP_LIMIT+.5))
 	race._physics_process(.11)
-	check(race.running and race.timer_label.visible,"A lap continues almost one full road width onto the grass")
+	check(race.running and race.timer_label.visible,"A lap continues up to the grass allowance")
 	var old_toast: String=game.hud.toast_label.text
-	place(Vector3(0,.82,-54-RaceCourse.HALF_WIDTH*3-.5))
+	place(Vector3(0,.82,-54-ToyRaceTrack.LAP_LIMIT-.5))
 	race._physics_process(.016)
 	check(not race.running and not trial.active and not race.timer_label.visible and race.timer_label.text.is_empty() and game.hud.toast_label.text!=old_toast and race.attention_text(4)=="Another go?","Exceeding the grass allowance ends the trial and points back to Piper")
 	check(game._talk_to_npc(4,true) and trial.offering and trial.solo,"Piper offers another run")

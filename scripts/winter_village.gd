@@ -639,7 +639,7 @@ func _build_snowfall() -> void:
 func setup_camera_interests() -> void:
 	game.camera_framing.add(self, "WinterRink", RINK_CENTER + Vector3.UP * 0.5, Vector3(9.5, 2.0, 7.5), func() -> bool: return active and (not rink_done or game.rewards.waiting_for("ELSA")), 16, 30)
 	game.camera_framing.add(self, "WinterBonfire", BONFIRE_POS + Vector3.UP * 1.4, Vector3(2.5, 2.2, 2.5), func() -> bool: return active and (not bonfire_done or game.rewards.waiting_for("BRAM")), 12, 26)
-	game.camera_framing.add(owl, "SnowyOwl", Vector3.UP * 0.6, Vector3(1.0, 1.0, 1.0), func() -> bool: return active and not owl_rescued and game.dialogue_actor != people[2], 12, 26)
+	game.camera_framing.add(owl, "SnowyOwl", Vector3.UP * 0.6, Vector3(1.0, 1.0, 1.0), func() -> bool: return active and not owl_rescued, 12, 26)
 	game.camera_framing.add(sled, "WinterSled", Vector3.UP * 1.0, Vector3(3.0, 2.0, 2.5), func() -> bool: return active and (not sled_done or game.rewards.waiting_for("TORSTEN")), 14, 28)
 
 func sample_slip(world_pos: Vector3) -> float:

@@ -5,7 +5,7 @@ const ORIGIN:=Vector3(400,0,0)
 const SPAWN:=Vector3(0,.855,-73)
 const WEST_STAND:=Vector3(-52,0,15)
 const BROADCAST_POINT:=Vector3(-39,0,14)
-const LAP_LIMIT:=RaceCourse.HALF_WIDTH*3.0 # One full road width of grass beyond either edge.
+const LAP_LIMIT:=RaceCourse.HALF_WIDTH*2.7 # 11 m of grass beyond either edge of the road.
 # Times run from the grid's GO, so flying-start laps from v2 are kept apart.
 const SAVE_PATH:="user://race_record_v3.cfg"
 static var GATES: Array[Vector2]:
