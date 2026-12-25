@@ -159,24 +159,32 @@ def teddy():
     H = turn(z=.09, y=.10); neck = np.array([0, 16.5, .5])
     to_head = lambda P: (P-neck)@H
     from_head = lambda p: np.array(p, float)@H.T+neck
+    feet = {s: np.array([s*8.0, 4.2, 14.2]) for s in (-1, 1)}; F = {s: turn(x=-.10, y=s*.25) for s in (-1, 1)}
     def pile(P): return .05*noise(P, 6.0, 3)+.012*noise(P, 1.5, 4)
     def head(P):
         q = to_head(P); d = f_ball(q, (0, 6.4, .4), (7.7, 6.9, 6.9))
         for s in (-1, 1): d = melt(d, melt(f_ball(q, (s*5.9, 12.3, -.2), (3.3, 3.3, 1.8)), 9+0*d, 1)+dent(q, (s*5.9, 12.2, 1.9), 1.0, 1.3), .7)
-        return d+.35*np.exp(-(q[..., 0]/.35)**2)*(q[..., 1] > 7)
+        return d
     def body(P):
-        d = f_ball(P, (0, 9.2, 0), (7.5, 9.4, 6.7))+.45*np.exp(-(P[..., 0]/.32)**2)*(P[..., 2] > 0)
+        d = f_ball(P, (0, 9.2, 0), (7.5, 9.4, 6.7))
         for s in (-1, 1):
             hand = np.array([s*9.4, 6.2, 6.2]); d = melt(d, melt(f_rod(P, (s*6.4, 14.4, .4), hand, 2.5, 2.7), f_ball(P, hand, (3.0, 3.1, 3.1)), 1.5), .45)
-            foot = np.array([s*8.0, 4.0, 14.4]); d = melt(d, melt(f_rod(P, (s*4.6, 3.7, 1.5), (s*7.7, 3.3, 12.4), 3.7, 3.2), f_ball(P, foot, (3.5, 4.2, 2.4), turn(y=s*.25)), 1.8), .45)
+            # The leg swells gently into a foot that is flat underneath.
+            sole = -melt(-f_ball(P, feet[s]-F[s][:, 2]*1.6, (3.7, 4.45, 4.6), F[s]), -((P-feet[s])@F[s][:, 2]-1.7), 1.5)
+            d = melt(d, melt(f_rod(P, (s*4.6, 3.8, 1.5), (s*7.0, 3.6, 10.2), 3.8, 3.4), sole, 4.5), .45)
         return d
     whole = lambda P: melt(head(P), body(P), .8)-pile(P)
     parts = [sculpt(whole, (-15, -1, -10), (15, 34, 20), .52, 'plush', fur)]
-    snout = lambda P: f_ball(to_head(P), (0, 4.4, 6.0), (4.1, 3.2, 3.5))+.3*np.exp(-(to_head(P)[..., 0]/.28)**2)*(to_head(P)[..., 1] < 5.6)-.5*pile(P)
+    def patch(at, R, size):
+        """A pad of paler cloth sewn flat onto the fur."""
+        t, a = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 2*math.pi, 33), indexing='ij'); t, a = t.ravel(), a.ravel()
+        flat = np.column_stack([t*np.cos(a)*size[0], t*np.sin(a)*size[1], 0*t])@R.T+at; p = settle(whole, flat); n = unit(slope(whole, p))
+        pad = Part(p+n*np.where(t < .99, .10, -.03)[:, None], n, grid_tris(7, 33), 'plush', pale)
+        rim = t > .99; return [pad, cord((p+n*.03)[rim][:-1], .13, 'canvas', 'a5753f', True, smooth=False, sides=6)]
+    snout = lambda P: f_ball(to_head(P), (0, 4.4, 6.0), (4.1, 3.2, 3.5))-.5*pile(P)
     parts.append(sculpt(snout, (-8, 14, 0), (8, 28, 14), .42, 'plush', pale))
     for s in (-1, 1):
-        parts.append(ball((0, 0, 0), (2.6, 3.2, .7), 'plush', pale, 22).at((s*8.6, 4.1, 16.4), turn(y=s*.25)))
-        parts.append(ball((0, 0, 0), (1.9, 1.9, .5), 'plush', pale, 18).at(from_head((s*5.9, 12.2, 1.0)), H))
+        parts += patch(feet[s]+F[s]@np.array([0, .1, 1.8]), F[s], (2.55, 3.15)) + patch(from_head((s*5.9, 12.2, 1.2)), H, (1.75, 1.75))
         eye = settle(head, from_head((s*2.9, 7.4, 8))[None], .15)[0]; parts += [ball(eye, (1.0, 1.1, .75), 'gloss', INK, 18, H), ball(eye+H@np.array([.32, .42, .66]), .24, 'gloss', 'ffffff', 10)]
         smile = [from_head(p) for p in ((0, 3.4, 10), (s*.8, 2.5, 10), (s*1.7, 2.4, 9.4), (s*2.6, 3.2, 8.6))]; parts.append(cord(settle(snout, np.array(smile), .05), .17, 'canvas', thread, sides=6, step=.4))
     parts.append(sculpt(lambda P: melt(f_ball(to_head(P), (0, 6.6, 9.0), (1.75, .95, .95)), f_ball(to_head(P), (0, 5.9, 9.2), (.8, .9, .8)), 1.0), (-4, 18, 5), (4, 27, 13), .22, 'gloss', thread))
@@ -188,7 +196,6 @@ def teddy():
             d = melt(melt(d, loop, .35), f_box(q, (s*1.7, -2.6, -.05), (1.0, 2.4, .32), .3, turn(z=s*.42, x=.12)), .3)
         return d
     parts.append(sculpt(bow, (-8, 8, 4), (8, 20, 11), .34, 'canvas', RED))
-    a = np.linspace(0, 2*math.pi, 40, endpoint=False); parts.append(cord(settle(whole, np.column_stack([6*np.cos(a), 16.0-.5*np.sin(a), .6+6*np.sin(a)]), .1), .85, 'canvas', RED, True, flat=.6, step=1.2))
     return parts
 
 # ---------------------------------------------------------------- sneakers
